@@ -60,6 +60,7 @@ Custom providers can be supplied through the `provider` option. The provider con
 - `readFile(path)` — returns a `Uint8Array`
 - `writeFile(path, data, options)`
 - `appendFile(path, data, options)`
+- `truncate(path, size)`
 - `mkdir(path, options)`
 - `readdir(path)` — returns direct child names
 - `delete(path, options)`
