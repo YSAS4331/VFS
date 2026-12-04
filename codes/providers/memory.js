@@ -1,5 +1,5 @@
 import { error } from "../errors.js";
-import { basename, dirname, normalizePath } from "../path.js";
+import { dirname, normalizePath } from "../path.js";
 
 const cloneBytes = (value) => new Uint8Array(value);
 
@@ -65,7 +65,7 @@ export class MemoryProvider {
         if (!options.recursive && i === parts.length - 1) throw error("EEXIST", current);
         continue;
       }
-      if (!options.recursive && i !== parts.length - 1) throw error("ENOENT", dirname(current));
+      if (!options.recursive && i !== parts.length - 1) throw error("ENOENT", current);
       const parent = this.nodes.get(dirname(current));
       if (!parent) throw error("ENOENT", dirname(current));
       if (parent.type !== "directory") throw error("ENOTDIR", dirname(current));
