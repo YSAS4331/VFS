@@ -85,6 +85,13 @@ export class VFS {
     this.emit("change", { operation: "append", path });
   }
 
+  async truncate(path, size = 0) {
+    await this.ready;
+    path = normalizePath(path);
+    await this.provider.truncate(path, size);
+    this.emit("change", { operation: "truncate", path });
+  }
+
   async mkdir(path, options = {}) {
     await this.ready;
     path = normalizePath(path);
