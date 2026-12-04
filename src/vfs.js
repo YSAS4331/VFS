@@ -42,6 +42,7 @@ export class VFS {
     this.onListenerError = options.onListenerError;
     this.closed = false;
     this.closePromise = null;
+    this.pendingProviderCalls = new Set();
     this.ready = Promise.resolve(this.provider.ready);
   }
 
@@ -79,10 +80,17 @@ export class VFS {
     if (this.closed) throw new VFSError("EBADF", "VFS instance is closed");
   }
 
+  callProvider(method, ...args) {
+    const pending = Promise.resolve().then(() => this.provider[method](...args));
+    this.pendingProviderCalls.add(pending);
+    pending.then(() => this.pendingProviderCalls.delete(pending), () => this.pendingProviderCalls.delete(pending));
+    return pending;
+  }
+
   async stat(path) {
     this.assertOpen();
     await this.ready;
-    const result = await this.provider.stat(normalizePath(path));
+    const result = await this.callProvider("stat", normalizePath(path));
     if (!result || typeof result !== "object" ||
       !["file", "directory"].includes(result.type) ||
       !Number.isSafeInteger(result.size) || result.size < 0 ||
@@ -112,7 +120,7 @@ export class VFS {
   async readFile(path) {
     this.assertOpen();
     await this.ready;
-    const result = await this.provider.readFile(normalizePath(path));
+    const result = await this.callProvider("readFile", normalizePath(path));
     if (!(result instanceof Uint8Array)) {
       throw new TypeError("Provider readFile() must return a Uint8Array");
     }
@@ -130,7 +138,7 @@ export class VFS {
     assertFlag(options, ["w", "wx"], "options");
     await this.ready;
     path = normalizePath(path);
-    await this.provider.writeFile(path, toBytes(data), options);
+    await this.callProvider("writeFile", path, toBytes(data), options);
     this.emit("change", { operation: "write", path });
   }
 
@@ -146,7 +154,7 @@ export class VFS {
     await this.ready;
     path = normalizePath(path);
     const bytes = toBytes(data);
-    await this.provider.appendFile(path, bytes, options);
+    await this.callProvider("appendFile", path, bytes, options);
     this.emit("change", { operation: "append", path });
   }
 
@@ -157,7 +165,7 @@ export class VFS {
     if (!Number.isSafeInteger(size) || size < 0) {
       throw new TypeError("size must be a non-negative safe integer");
     }
-    await this.provider.truncate(path, size);
+    await this.callProvider("truncate", path, size);
     this.emit("change", { operation: "truncate", path });
   }
 
@@ -167,7 +175,7 @@ export class VFS {
     if (options.recursive !== undefined && typeof options.recursive !== "boolean") throw new TypeError("options.recursive must be a boolean");
     await this.ready;
     path = normalizePath(path);
-    await this.provider.mkdir(path, { recursive: options.recursive ?? true });
+    await this.callProvider("mkdir", path, { recursive: options.recursive ?? true });
     this.emit("change", { operation: "mkdir", path });
   }
 
@@ -177,7 +185,7 @@ export class VFS {
     if (options.withFileTypes !== undefined && typeof options.withFileTypes !== "boolean") throw new TypeError("options.withFileTypes must be a boolean");
     await this.ready;
     path = normalizePath(path);
-    const result = await this.provider.readdir(path);
+    const result = await this.callProvider("readdir", path);
     if (!Array.isArray(result) || Array.from(result).some((name) =>
       typeof name !== "string" || !name || name === "." || name === ".." || name.includes("/") || name.includes("\\") || name.includes("\0")
     )) {
@@ -202,7 +210,7 @@ export class VFS {
     if (options.recursive !== undefined && typeof options.recursive !== "boolean") throw new TypeError("options.recursive must be a boolean");
     await this.ready;
     path = normalizePath(path);
-    await this.provider.delete(path, { recursive: options.recursive ?? false });
+    await this.callProvider("delete", path, { recursive: options.recursive ?? false });
     this.emit("change", { operation: "delete", path });
   }
 
@@ -215,7 +223,7 @@ export class VFS {
       await this.stat(from);
       return;
     }
-    await this.provider.rename(from, to);
+    await this.callProvider("rename", from, to);
     this.emit("change", { operation: "rename", path: from, dest: to });
   }
 
@@ -228,7 +236,7 @@ export class VFS {
     to = normalizePath(to);
     if (from === to) throw new VFSError("EINVAL", "Source and destination must be different paths", { path: from, dest: to });
     const data = await this.readFile(from);
-    await this.provider.writeFile(to, data, options);
+    await this.callProvider("writeFile", to, data, options);
     this.emit("change", { operation: "copy", path: from, dest: to });
     this.emit("copy", { path: from, dest: to });
   }
@@ -249,6 +257,7 @@ export class VFS {
     this.closePromise = (async () => {
       try {
         await this.ready;
+        while (this.pendingProviderCalls.size) await Promise.allSettled([...this.pendingProviderCalls]);
       } finally {
         try { await this.provider.close?.(); }
         finally { this.listeners.clear(); }
