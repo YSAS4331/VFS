@@ -58,17 +58,17 @@ A custom provider is passed to `new VFS({ provider })`. The provider must be an 
 
 | Method | Contract |
 |---|---|
-| `stat(path)` | Returns an object with `type` (`"file"` or `"directory"`), `size` (bytes; directories use 0), `createdAt`, and `modifiedAt`. |
-| `readFile(path)` | Returns file contents as a `Uint8Array`. Rejects if the path is missing or is a directory. |
+| `stat(path)` | Returns an object with `type` (`"file"` or `"directory"``), non-negative safe-integer `size` (bytes; directories use 0), and finite numeric `createdAt` and `modifiedAt` timestamps. VFS validates and returns a plain metadata object. |
+| `readFile(path)` | Returns file contents as a `Uint8Array`. VFS validates the type and returns a defensive copy. Rejects if the path is missing or is a directory. |
 | `writeFile(path, data, options)` | Writes bytes to a file. `data` is always a `Uint8Array`. Supports `{ flag: "wx" }` to reject an existing destination. |
 | `appendFile(path, data, options)` | Appends bytes, creating the file if needed. `data` is always a `Uint8Array`. Supports `{ flag: "ax" }` to reject an existing file. |
 | `truncate(path, size)` | Resizes an existing file to `size` bytes. Expanding must fill new bytes with `0x00`. |
 | `mkdir(path, options)` | Creates a directory. `options.recursive` is a boolean; VFS supplies `true` by default. |
-| `readdir(path)` | Returns an array of direct child names, not recursive paths. |
+| `readdir(path)` | Returns an array of direct child names (non-empty strings without path separators, `.` or `..`), not recursive paths. VFS validates and sorts the result. |
 | `delete(path, options)` | Deletes a file or directory. `options.recursive` controls deletion of non-empty directories; VFS supplies `false` by default. |
 | `rename(from, to)` | Moves a file or directory. The destination must not already exist. |
 
-All paths passed to providers are normalized absolute virtual paths. File data passed by VFS is copied into `Uint8Array` values before it reaches the provider. Filesystem failures should reject with an error whose `code` matches the documented VFS error codes (for example, `ENOENT`, `EEXIST`, `ENOTDIR`, or `EISDIR`).
+Filesystem failures should reject with an error whose `code` matches the documented VFS error codes (for example, `ENOENT`, `EEXIST`, `ENOTDIR`, or `EISDIR`). Provider implementations should use `VFSError` (or a compatible error carrying a stable `code`) for filesystem failures; unexpected programming errors should remain ordinary errors rather than being silently reclassified.
 
 The provider may additionally expose:
 
