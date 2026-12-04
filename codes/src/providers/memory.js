@@ -44,8 +44,7 @@ export class MemoryProvider {
     path = normalizePath(path);
     if (path === "/") throw error("EISDIR", path);
     const parent = dirname(path);
-    const parentNode = this.nodes.get(parent);
-    if (!parentNode) throw error("ENOENT", parent);
+    const parentNode = getNode(this.nodes, parent);
     if (parentNode.type !== "directory") throw error("ENOTDIR", parent);
 
     const existing = this.nodes.get(path);
@@ -162,9 +161,9 @@ export class MemoryProvider {
     const source = getNode(this.nodes, from);
     if (from === to) return;
     if (this.nodes.has(to)) throw error("EEXIST", to);
-    const parent = this.nodes.get(dirname(to));
-    if (!parent) throw error("ENOENT", dirname(to));
-    if (parent.type !== "directory") throw error("ENOTDIR", dirname(to));
+    const parentPath = dirname(to);
+    const parent = getNode(this.nodes, parentPath);
+    if (parent.type !== "directory") throw error("ENOTDIR", parentPath);
     if (source.type === "directory" && to.startsWith(from + "/")) throw error("EINVAL", from, to);
 
     const moved = [...this.nodes.entries()].filter(([path]) => path === from || path.startsWith(from + "/"));
