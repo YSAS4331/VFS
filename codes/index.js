@@ -1,4 +1,3 @@
-// VFS public entry point.
-// The public API and provider contract will be introduced in the first implementation milestone.
-
-export {};
+export { VFS, VFSError } from "./vfs.js";
+export { MemoryProvider } from "./providers/memory.js";
+export { normalizePath, dirname, basename, joinPath } from "./path.js";
