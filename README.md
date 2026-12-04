@@ -59,6 +59,7 @@ Custom providers can be supplied through the `provider` option. The provider con
 - `stat(path)` — returns `type`, `size`, `createdAt`, and `modifiedAt`
 - `readFile(path)` — returns a `Uint8Array`
 - `writeFile(path, data, options)`
+- `appendFile(path, data, options)`
 - `mkdir(path, options)`
 - `readdir(path)` — returns direct child names
 - `delete(path, options)`
@@ -74,6 +75,7 @@ All paths passed to providers are normalized absolute virtual paths. Providers m
 - `readTextFile(path, options?)` — reads UTF-8 text
 - `writeFile(path, data, options?)` — writes a string, ArrayBuffer, or typed array
 - `writeTextFile(path, text, options?)` — writes text
+- `appendFile(path, data, options?)` — appends bytes or text; creates the file if it does not exist
 - `copyFile(from, to, options?)` — copies a file
 
 ### Directory and metadata operations
@@ -92,7 +94,7 @@ Paths are normalized to absolute virtual paths. Both slash styles are accepted a
 
 `fs.on(type, callback)` subscribes to an event and returns an unsubscribe function. Use `fs.off(type, callback)` to unsubscribe manually.
 
-Every successful mutation emits one `change` event. Its `operation` is one of `mkdir`, `write`, `delete`, `rename`, or `copy`. Events include `type`, `operation`, `path`, and a Unix-millisecond `timestamp`. For `rename` and `copy`, `path` is the source path and `dest` is the destination path; for other operations, `path` is the affected path. Failed operations emit no `change` event.
+Every successful mutation emits one `change` event. Its `operation` is one of `mkdir`, `write`, `append`, `delete`, `rename`, or `copy`. Events include `type`, `operation`, `path`, and a Unix-millisecond `timestamp`. For `rename` and `copy`, `path` is the source path and `dest` is the destination path; for other operations, `path` is the affected path. Failed operations emit no `change` event.
 
 ```js
 const unsubscribe = fs.on("change", (event) => {
@@ -127,7 +129,7 @@ Pushes to `dev` bundle `codes/index.js` into `codes/vfs.min.js`, then publish th
 
 ## Status
 
-The core API and in-memory provider are implemented. The browser test page currently contains 26 tests covering MemoryProvider operations, metadata, change-event consistency, and the absence of change events after failed mutations. All 26 tests have been confirmed passing.
+The core API and in-memory provider are implemented. The browser test page currently contains 31 tests covering MemoryProvider operations, metadata, append operations, change-event consistency, and the absence of change events after failed mutations. The original 26 tests were confirmed passing; the five new appendFile tests should be run in the browser.
 
 ## License
 
