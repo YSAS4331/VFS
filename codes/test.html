@@ -103,6 +103,32 @@ async function run() {
     await fs.rename(file, renamed);
     assert(!(await fs.exists(file)) && await fs.readTextFile(renamed) === "VFS test ✓", "rename mismatch");
   });
+  await test("rename moves a directory and its entire subtree", async () => {
+    const sourceDir = root + "/nested";
+    const targetDir = root + "/moved";
+    const child = sourceDir + "/deep/inside.txt";
+    await fs.writeTextFile(child, "nested data");
+    await fs.rename(sourceDir, targetDir);
+    assert(!(await fs.exists(sourceDir)), "source directory still exists");
+    assert(await fs.isDirectory(targetDir + "/deep"), "nested directory was not moved");
+    assert(await fs.readTextFile(targetDir + "/deep/inside.txt") === "nested data", "nested file was not moved");
+  });
+  await test("rename rejects moving a directory into itself", async () => {
+    let rejected = false;
+    try { await fs.rename(root + "/moved", root + "/moved/child"); }
+    catch (cause) { rejected = cause?.code === "EINVAL"; }
+    assert(rejected, "expected EINVAL");
+    assert(await fs.isDirectory(root + "/moved"), "source directory was changed");
+  });
+  await test("rename rejects an existing destination", async () => {
+    await fs.writeTextFile(root + "/occupied.txt", "existing");
+    let rejected = false;
+    try { await fs.rename(renamed, root + "/occupied.txt"); }
+    catch (cause) { rejected = cause?.code === "EEXIST"; }
+    assert(rejected, "expected EEXIST");
+    assert(await fs.readTextFile(renamed) === "VFS test ✓", "source file was changed");
+    assert(await fs.readTextFile(root + "/occupied.txt") === "existing", "destination file was changed");
+  });
   await test("copyFile copies contents", async () => {
     await fs.copyFile(renamed, root + "/copy.txt");
     assert(await fs.readTextFile(root + "/copy.txt") === "VFS test ✓", "copy mismatch");
