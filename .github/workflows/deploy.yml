@@ -1,4 +1,4 @@
-name: Build and publish
+name: Build and deploy
 
 on:
   push:
@@ -10,18 +10,18 @@ permissions:
   contents: write
 
 concurrency:
-  group: vfs-build
+  group: vfs-deploy
   cancel-in-progress: false
 
 jobs:
   build:
+    name: Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout development source
         uses: actions/checkout@v4
         with:
           ref: dev
-          path: source
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -29,23 +29,46 @@ jobs:
           node-version: 22
 
       - name: Build minified bundle
-        working-directory: source
         run: npx --yes esbuild@0.25.12 codes/index.js --bundle --minify --format=esm --target=es2020 --outfile=codes/vfs.min.js
 
+      - name: Prepare publish artifact
+        run: |
+          mkdir -p publish
+          cp -a codes/. publish/
+          cp README.md LICENSE publish/
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vfs-build
+          path: publish/
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
       - name: Checkout main
         uses: actions/checkout@v4
         with:
           ref: main
           path: main
 
-      - name: Publish codes as the main root
-        run: |
-          rsync -a --delete --exclude='.git/' source/codes/ main/
-          cp source/README.md source/LICENSE main/
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vfs-build
+          path: publish
 
-      - name: Publish changes to main
+      - name: Publish to main root
         run: |
-          cd main
+          rsync -a --delete --exclude='.git/' publish/ main/
+
+      - name: Push deployment
+        working-directory: main
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
@@ -53,5 +76,5 @@ jobs:
             echo "Main is already up to date."
             exit 0
           fi
-          git commit -m "build: publish codes directory"
+          git commit -m "deploy: publish VFS"
           git push origin main
