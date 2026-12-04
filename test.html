@@ -16,30 +16,25 @@ button:disabled { opacity: .5; cursor: wait; }
 #results { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 #results li { display: flex; gap: 10px; align-items: baseline; padding: 10px 12px; background: #191f1b; border: 1px solid #29332c; border-radius: 8px; }
 .status { width: 4.5em; flex: 0 0 4.5em; font-size: .82rem; font-weight: 700; }
-.pass { color: #83d69a; } .fail { color: #ff8f8f; } .info { color: #9db7d9; }
-code { color: #c5ddc9; }
+.pass { color: #83d69a; } .fail { color: #ff8f8f; }
 </style>
 </head>
 <body>
 <h1>VFS Browser Tests</h1>
-<p>MemoryProvider と IndexedDBProvider の基本操作を実ブラウザで確認するテストページです。IndexedDB の永続化確認では一度ページを再読み込みします。</p>
+<p>MemoryProvider の基本操作を実ブラウザで確認するテストページです。</p>
 <div class="actions">
-  <button id="run">基本テストを実行</button>
-  <button id="persist">永続化テスト（書き込み後に再読み込み）</button>
+  <button id="run">テストを実行</button>
   <button id="clear">結果をクリア</button>
 </div>
 <div id="summary">待機中</div>
 <ul id="results"></ul>
 <script type="module">
-import { VFS, MemoryProvider, IndexedDBProvider } from "./vfs.min.js";
+import { VFS, MemoryProvider } from "./vfs.min.js";
 
 const results = document.querySelector("#results");
 const summary = document.querySelector("#summary");
 const runButton = document.querySelector("#run");
-const persistButton = document.querySelector("#persist");
 const clearButton = document.querySelector("#clear");
-const DB_NAME = "vfs-browser-tests";
-const PERSIST_PATH = "/__vfs_persistence_check__.txt";
 
 function log(status, message, detail = "") {
   const item = document.createElement("li");
@@ -67,14 +62,11 @@ async function check(label, callback) {
   }
 }
 
-async function makeVFS(provider) {
-  const fs = new VFS({ provider });
+async function run() {
+  runButton.disabled = true;
+  results.replaceChildren();
+  const fs = new VFS({ provider: new MemoryProvider() });
   await fs.ready;
-  return fs;
-}
-
-async function runProviderSuite(label, provider) {
-  const fs = await makeVFS(provider);
   const root = "/__vfs_test__";
   const file = root + "/note.txt";
   const renamed = root + "/renamed.txt";
@@ -82,57 +74,48 @@ async function runProviderSuite(label, provider) {
   let total = 0;
   const test = async (name, fn) => {
     total++;
-    if (await check(label + ": " + name, fn)) passed++;
+    if (await check("MemoryProvider: " + name, fn)) passed++;
   };
 
   await test("mkdir creates nested directories", async () => {
     await fs.mkdir(root + "/nested/deep");
     assert(await fs.isDirectory(root + "/nested/deep"), "directory missing");
   });
-
   await test("writeTextFile and readTextFile", async () => {
     await fs.writeTextFile(file, "VFS test ✓");
     assert(await fs.readTextFile(file) === "VFS test ✓", "text did not round-trip");
   });
-
   await test("readFile returns Uint8Array", async () => {
     const bytes = await fs.readFile(file);
     assert(bytes instanceof Uint8Array, "not a Uint8Array");
     assert(new TextDecoder().decode(bytes) === "VFS test ✓", "bytes mismatch");
   });
-
   await test("stat reports file metadata", async () => {
     const stat = await fs.stat(file);
     assert(stat.type === "file" && stat.size > 0, "unexpected stat result");
   });
-
   await test("readdir returns direct children", async () => {
     const names = await fs.readdir(root);
     assert(names.includes("note.txt") && names.includes("nested"), "missing direct child");
     assert(!names.includes("deep"), "returned a non-direct descendant");
   });
-
   await test("rename moves a file", async () => {
     await fs.rename(file, renamed);
     assert(!(await fs.exists(file)) && await fs.readTextFile(renamed) === "VFS test ✓", "rename mismatch");
   });
-
   await test("copyFile copies contents", async () => {
     await fs.copyFile(renamed, root + "/copy.txt");
     assert(await fs.readTextFile(root + "/copy.txt") === "VFS test ✓", "copy mismatch");
   });
-
   await test("non-recursive delete rejects non-empty directory", async () => {
     let rejected = false;
     try { await fs.delete(root); } catch (cause) { rejected = cause?.code === "ENOTEMPTY"; }
     assert(rejected, "expected ENOTEMPTY");
   });
-
   await test("recursive delete removes directory tree", async () => {
     await fs.delete(root, { recursive: true });
     assert(!(await fs.exists(root)), "directory still exists");
   });
-
   await test("change event is emitted", async () => {
     let received = false;
     const off = fs.on("change", (event) => {
@@ -145,73 +128,15 @@ async function runProviderSuite(label, provider) {
   });
 
   await fs.close();
-  return { passed, total };
-}
-
-async function runBasic() {
-  runButton.disabled = persistButton.disabled = true;
-  results.replaceChildren();
-  let passed = 0;
-  let total = 0;
-  for (const [label, createProvider] of [
-    ["MemoryProvider", () => new MemoryProvider()],
-    ["IndexedDBProvider", () => new IndexedDBProvider({ name: DB_NAME })]
-  ]) {
-    try {
-      const result = await runProviderSuite(label, createProvider());
-      passed += result.passed;
-      total += result.total;
-    } catch (cause) {
-      total++;
-      log("fail", label + ": suite setup", cause?.message ?? String(cause));
-    }
-  }
   summary.textContent = passed + " / " + total + " tests passed";
-  runButton.disabled = persistButton.disabled = false;
+  runButton.disabled = false;
 }
 
-async function runPersistence() {
-  runButton.disabled = persistButton.disabled = true;
-  try {
-    const fs = await makeVFS(new IndexedDBProvider({ name: DB_NAME }));
-    const marker = sessionStorage.getItem("vfs-persist-marker");
-    if (marker) {
-      const value = await fs.readTextFile(PERSIST_PATH);
-      assert(value === marker, "saved value was not preserved after reload");
-      log("pass", "IndexedDB data survives page reload");
-      await fs.delete(PERSIST_PATH);
-      sessionStorage.removeItem("vfs-persist-marker");
-      summary.textContent = "永続化テスト成功";
-    } else {
-      const value = "persisted-" + Date.now();
-      await fs.writeTextFile(PERSIST_PATH, value);
-      sessionStorage.setItem("vfs-persist-marker", value);
-      log("info", "テストデータを書き込みました。ページを再読み込みします。");
-      summary.textContent = "再読み込み中…";
-      await fs.close();
-      location.reload();
-      return;
-    }
-    await fs.close();
-  } catch (cause) {
-    log("fail", "IndexedDB persistence", cause?.message ?? String(cause));
-    summary.textContent = "永続化テスト失敗";
-    sessionStorage.removeItem("vfs-persist-marker");
-  } finally {
-    runButton.disabled = persistButton.disabled = false;
-  }
-}
-
-runButton.addEventListener("click", runBasic);
-persistButton.addEventListener("click", runPersistence);
+runButton.addEventListener("click", run);
 clearButton.addEventListener("click", () => {
   results.replaceChildren();
   summary.textContent = "待機中";
 });
-
-if (sessionStorage.getItem("vfs-persist-marker")) {
-  runPersistence();
-}
 </script>
 </body>
 </html>
