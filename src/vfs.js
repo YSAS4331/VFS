@@ -46,6 +46,7 @@ export class VFS {
   }
 
   on(type, callback) {
+    this.assertOpen();
     if (typeof callback !== "function") throw new TypeError("callback must be a function");
     const listeners = this.listeners.get(type) ?? new Set();
     listeners.add(callback);
@@ -177,8 +178,8 @@ export class VFS {
     await this.ready;
     path = normalizePath(path);
     const result = await this.provider.readdir(path);
-    if (!Array.isArray(result) || result.some((name) =>
-      typeof name !== "string" || !name || name === "." || name === ".." || name.includes("/") || name.includes("\\")
+    if (!Array.isArray(result) || Array.from(result).some((name) =>
+      typeof name !== "string" || !name || name === "." || name === ".." || name.includes("/") || name.includes("\\") || name.includes("\0")
     )) {
       throw new TypeError("Provider readdir() must return an array of direct child names");
     }
