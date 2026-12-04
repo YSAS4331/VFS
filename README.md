@@ -92,7 +92,7 @@ Paths are normalized to absolute virtual paths. Both slash styles are accepted a
 
 `fs.on(type, callback)` subscribes to an event and returns an unsubscribe function. Use `fs.off(type, callback)` to unsubscribe manually.
 
-The `change` event is emitted after successful writes, directory creation, deletion, and rename operations.
+Every successful mutation emits one `change` event. Its `operation` is one of `mkdir`, `write`, `delete`, `rename`, or `copy`. Events include `type`, `operation`, `path`, and a Unix-millisecond `timestamp`. For `rename` and `copy`, `path` is the source path and `dest` is the destination path; for other operations, `path` is the affected path. Failed operations emit no `change` event.
 
 ```js
 const unsubscribe = fs.on("change", (event) => {
@@ -103,7 +103,7 @@ await fs.writeTextFile("/note.txt", "Hello");
 unsubscribe();
 ```
 
-Events include `type`, `operation`, `path`, and a Unix-millisecond `timestamp`. Rename events also include `dest`. A wildcard subscription (`fs.on("*", callback)`) receives all emitted events. `copyFile()` also emits a `copy` event after the destination write succeeds.
+A wildcard subscription (`fs.on("*", callback)`) receives all emitted events. `copyFile()` also emits a separate `copy` event after the destination write succeeds.
 
 ### Lifecycle
 
