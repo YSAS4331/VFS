@@ -81,9 +81,32 @@ async function run() {
     await fs.mkdir(root + "/nested/deep");
     assert(await fs.isDirectory(root + "/nested/deep"), "directory missing");
   });
+  await test("mkdir on an existing directory is idempotent by default", async () => {
+    await fs.mkdir(root);
+    assert(await fs.isDirectory(root), "existing directory disappeared");
+  });
+  await test("mkdir with recursive false rejects an existing directory", async () => {
+    let rejected = false;
+    try { await fs.mkdir(root, { recursive: false }); }
+    catch (cause) { rejected = cause?.code === "EEXIST"; }
+    assert(rejected, "expected EEXIST");
+  });
   await test("writeTextFile and readTextFile", async () => {
     await fs.writeTextFile(file, "VFS test ✓");
     assert(await fs.readTextFile(file) === "VFS test ✓", "text did not round-trip");
+  });
+  await test("writeFile rejects a missing parent directory", async () => {
+    let rejected = false;
+    try { await fs.writeTextFile(root + "/missing/file.txt", "x"); }
+    catch (cause) { rejected = cause?.code === "ENOENT"; }
+    assert(rejected, "expected ENOENT");
+    assert(!(await fs.exists(root + "/missing/file.txt")), "file was unexpectedly created");
+  });
+  await test("writeFile rejects a file used as its parent", async () => {
+    let rejected = false;
+    try { await fs.writeTextFile(file + "/child.txt", "x"); }
+    catch (cause) { rejected = cause?.code === "ENOTDIR"; }
+    assert(rejected, "expected ENOTDIR");
   });
   await test("readFile returns Uint8Array", async () => {
     const bytes = await fs.readFile(file);
@@ -103,6 +126,25 @@ async function run() {
     await fs.rename(file, renamed);
     assert(!(await fs.exists(file)) && await fs.readTextFile(renamed) === "VFS test ✓", "rename mismatch");
   });
+  await test("rename rejects a missing destination parent", async () => {
+    let rejected = false;
+    try { await fs.rename(renamed, root + "/missing/moved.txt"); }
+    catch (cause) { rejected = cause?.code === "ENOENT"; }
+    assert(rejected, "expected ENOENT");
+    assert(await fs.exists(renamed), "source file was changed");
+  });
+  await test("rename rejects a file used as destination parent", async () => {
+    let rejected = false;
+    try { await fs.rename(renamed, root + "/occupied-parent/child.txt"); }
+    catch (cause) { rejected = cause?.code === "ENOENT"; }
+    assert(rejected, "expected ENOENT for missing parent");
+    await fs.writeTextFile(root + "/parent-file", "x");
+    rejected = false;
+    try { await fs.rename(renamed, root + "/parent-file/child.txt"); }
+    catch (cause) { rejected = cause?.code === "ENOTDIR"; }
+    assert(rejected, "expected ENOTDIR");
+    assert(await fs.exists(renamed), "source file was changed");
+  });
   await test("rename moves a directory and its entire subtree", async () => {
     const sourceDir = root + "/nested";
     const targetDir = root + "/moved";
@@ -112,6 +154,12 @@ async function run() {
     assert(!(await fs.exists(sourceDir)), "source directory still exists");
     assert(await fs.isDirectory(targetDir + "/deep"), "nested directory was not moved");
     assert(await fs.readTextFile(targetDir + "/deep/inside.txt") === "nested data", "nested file was not moved");
+  });
+  await test("readdir reflects directory rename without stale entries", async () => {
+    const names = await fs.readdir(root);
+    assert(names.includes("moved") && !names.includes("nested"), "root entries are stale");
+    const movedNames = await fs.readdir(root + "/moved");
+    assert(movedNames.length === 1 && movedNames[0] === "deep", "renamed directory entries mismatch");
   });
   await test("rename rejects moving a directory into itself", async () => {
     let rejected = false;
@@ -132,6 +180,26 @@ async function run() {
   await test("copyFile copies contents", async () => {
     await fs.copyFile(renamed, root + "/copy.txt");
     assert(await fs.readTextFile(root + "/copy.txt") === "VFS test ✓", "copy mismatch");
+  });
+  await test("copyFile overwrites an existing file by default", async () => {
+    const target = root + "/copy.txt";
+    await fs.writeTextFile(target, "old");
+    await fs.copyFile(renamed, target);
+    assert(await fs.readTextFile(target) === "VFS test ✓", "destination was not overwritten");
+  });
+  await test("copyFile with wx rejects an existing destination", async () => {
+    const target = root + "/copy.txt";
+    let rejected = false;
+    try { await fs.copyFile(renamed, target, { flag: "wx" }); }
+    catch (cause) { rejected = cause?.code === "EEXIST"; }
+    assert(rejected, "expected EEXIST");
+    assert(await fs.readTextFile(target) === "VFS test ✓", "destination was changed");
+  });
+  await test("copyFile rejects a directory source", async () => {
+    let rejected = false;
+    try { await fs.copyFile(root + "/moved", root + "/directory-copy"); }
+    catch (cause) { rejected = cause?.code === "EISDIR"; }
+    assert(rejected, "expected EISDIR");
   });
   await test("non-recursive delete rejects non-empty directory", async () => {
     let rejected = false;
