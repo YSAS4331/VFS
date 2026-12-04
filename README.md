@@ -7,7 +7,7 @@ A lightweight, provider-based Virtual File System library for JavaScript.
 - Promise-based file and directory APIs
 - Provider-based storage architecture
 - In-memory storage with `MemoryProvider`
-- Path normalization
+- Path normalization with root traversal protection
 - File and directory metadata
 - Change events
 - Binary and UTF-8 text file operations
@@ -97,7 +97,7 @@ The provider does **not** need to implement `copyFile`, `exists`, `isFile`, `isD
 - `exists(path)` — checks whether a path exists
 - `isFile(path)` / `isDirectory(path)` — checks the entry type
 - `delete(path, { recursive? }?)` — deletes a file or directory; recursive defaults to false
-- `rename(from, to)` — moves or renames a file or directory
+- `rename(from, to)` — moves or renames a file or directory; renaming an existing path to itself is a no-op
 
 Paths are normalized to absolute virtual paths. Both slash styles are accepted as separators. Attempts to traverse above the virtual root remain at the root.
 
@@ -140,7 +140,7 @@ Pushes to `dev` bundle `codes/index.js` into `codes/vfs.min.js`, then publish th
 
 ## Status
 
-The core API and in-memory provider are implemented. The browser test page contains 38 tests covering MemoryProvider operations, metadata, append and truncate operations, change-event consistency, and the absence of change events after failed mutations. All 38 tests have been confirmed passing in a real browser.
+The core API and in-memory provider are implemented. The browser test page covers filesystem operations, path helpers, binary data isolation, metadata, append and truncate behavior, provider lifecycle, events, and error cases. Run the browser tests to verify the current source.
 
 ## License
 
