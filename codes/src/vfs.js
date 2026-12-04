@@ -113,9 +113,13 @@ export class VFS {
   }
 
   async copyFile(from, to, options = {}) {
-    const data = await this.readFile(from);
-    await this.writeFile(to, data, options);
-    this.emit("copy", { path: normalizePath(from), dest: normalizePath(to) });
+    await this.ready;
+    from = normalizePath(from);
+    to = normalizePath(to);
+    const data = await this.provider.readFile(from);
+    await this.provider.writeFile(to, data, options);
+    this.emit("change", { operation: "copy", path: from, dest: to });
+    this.emit("copy", { path: from, dest: to });
   }
 
   async isFile(path) {
