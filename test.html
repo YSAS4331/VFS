@@ -86,7 +86,7 @@ async function run() {
     assert(normalizePath("../../../../a") === "/a", "path escaped virtual root");
   });
   await test("path normalization rejects invalid input", async () => {
-    for (const value of [null, 1, "a\\0b"]) {
+    for (const value of [null, 1, "a" + String.fromCharCode(0) + "b"]) {
       let rejected = false;
       try { normalizePath(value); } catch (cause) { rejected = cause?.code === "EINVAL"; }
       assert(rejected, "expected EINVAL for " + String(value));
