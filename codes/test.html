@@ -77,6 +77,21 @@ async function run() {
     if (await check("MemoryProvider: " + name, fn)) passed++;
   };
 
+  await test("constructor rejects providers missing required methods", async () => {
+    let rejected = false;
+    try { new VFS({ provider: { stat() {} } }); }
+    catch (cause) {
+      rejected = cause instanceof TypeError && cause.message.includes("readFile") && cause.message.includes("rename");
+    }
+    assert(rejected, "expected a clear missing-method TypeError");
+  });
+  await test("constructor rejects non-object providers", async () => {
+    let rejected = false;
+    try { new VFS({ provider: 42 }); }
+    catch (cause) { rejected = cause instanceof TypeError && cause.message.includes("provider"); }
+    assert(rejected, "expected a provider TypeError");
+  });
+
   await test("path helpers normalize separators and dot segments", async () => {
     assert(normalizePath("a\\b/./c/../d") === "/a/b/d", "normalizePath mismatch");
     assert(dirname("/a/b.txt") === "/a" && basename("/a/b.txt") === "b.txt", "dirname/basename mismatch");
