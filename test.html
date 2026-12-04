@@ -571,6 +571,42 @@ async function run() {
     assert(closed, "provider cleanup was skipped after readiness failure");
     assert(instance.listeners.size === 0, "listeners were not cleared");
   });
+  await test("exists helpers treat provider ENOENT as a missing path", async () => {
+    class MissingProvider extends MemoryProvider {
+      async stat(path) {
+        if (path === "/provider-missing") {
+          const cause = new Error("missing from provider");
+          cause.code = "ENOENT";
+          throw cause;
+        }
+        return super.stat(path);
+      }
+    }
+    const customFs = new VFS({ provider: new MissingProvider() });
+    assert(await customFs.exists("/provider-missing") === false, "exists should return false");
+    assert(await customFs.isFile("/provider-missing") === false, "isFile should return false");
+    assert(await customFs.isDirectory("/provider-missing") === false, "isDirectory should return false");
+    await customFs.close();
+  });
+
+  await test("exists helpers preserve non-ENOENT provider errors", async () => {
+    const failure = Object.assign(new Error("provider I/O failure"), { code: "EIO" });
+    class FailingProvider extends MemoryProvider {
+      async stat(path) {
+        if (path === "/provider-failure") throw failure;
+        return super.stat(path);
+      }
+    }
+    const customFs = new VFS({ provider: new FailingProvider() });
+    for (const method of ["exists", "isFile", "isDirectory"]) {
+      let received;
+      try { await customFs[method]("/provider-failure"); }
+      catch (cause) { received = cause; }
+      assert(received === failure, method + " did not preserve the original provider error");
+    }
+    await customFs.close();
+  });
+
   await test("failed mutations do not emit change events", async () => {
     let count = 0;
     const off = fs.on("change", () => count++);
