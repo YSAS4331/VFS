@@ -832,6 +832,35 @@ async function run() {
     } finally { Date.now = originalNow; }
   });
 
+
+  await test("readdir rejects sparse provider entry arrays", async () => {
+    class SparseProvider extends MemoryProvider {
+      async readdir() { const entries = new Array(1); return entries; }
+    }
+    const instance = new VFS({ provider: new SparseProvider() });
+    let rejected = false;
+    try { await instance.readdir("/"); } catch (cause) { rejected = cause instanceof TypeError; }
+    assert(rejected, "sparse entry array was accepted");
+    await instance.close();
+  });
+  await test("readdir rejects NUL in provider entry names", async () => {
+    class NulProvider extends MemoryProvider {
+      async readdir() { return ["bad" + String.fromCharCode(0) + "name"]; }
+    }
+    const instance = new VFS({ provider: new NulProvider() });
+    let rejected = false;
+    try { await instance.readdir("/"); } catch (cause) { rejected = cause instanceof TypeError; }
+    assert(rejected, "NUL entry name was accepted");
+    await instance.close();
+  });
+  await test("closed VFS rejects new event subscriptions", async () => {
+    const instance = new VFS();
+    await instance.close();
+    let rejected = false;
+    try { instance.on("change", () => {}); } catch (cause) { rejected = cause?.code === "EBADF"; }
+    assert(rejected, "closed instance accepted a listener");
+  });
+
   await fs.close();
   summary.textContent = passed + " / " + total + " tests passed";
   runButton.disabled = false;
