@@ -77,6 +77,14 @@ export class VFS {
     return this.writeFile(path, text, options);
   }
 
+  async appendFile(path, data, options = {}) {
+    await this.ready;
+    path = normalizePath(path);
+    const bytes = toBytes(data);
+    await this.provider.appendFile(path, bytes, options);
+    this.emit("change", { operation: "append", path });
+  }
+
   async mkdir(path, options = {}) {
     await this.ready;
     path = normalizePath(path);
