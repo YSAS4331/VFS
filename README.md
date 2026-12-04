@@ -54,7 +54,7 @@ const fs = new VFS({
 
 ### Custom providers
 
-A custom provider is passed to `new VFS({ provider })`. The provider must be an object and implement every required method listed below. The constructor validates these methods immediately and throws a `TypeError` listing any missing methods. Each method must return a promise (or another awaitable result). The VFS core expects the following **required asynchronous methods**:
+A custom provider is passed to `new VFS({ provider })`. The provider must be an object and implement every required method listed below. The constructor validates these methods immediately and throws a `TypeError` listing any missing methods. The VFS awaits each method's result; implementations may use async methods or return values directly where appropriate. The VFS core expects the following **required asynchronous methods**:
 
 | Method | Contract |
 |---|---|
