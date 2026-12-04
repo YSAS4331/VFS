@@ -1,12 +1,5 @@
 import { error } from "../errors.js";
-import { basename, dirname, normalizePath } from "../path.js";
-
-function requestValue(request) {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
+import { dirname, normalizePath } from "../path.js";
 
 function runTransaction(db, mode, start) {
   return new Promise((resolve, reject) => {
@@ -18,6 +11,7 @@ function runTransaction(db, mode, start) {
       if (failed) return;
       failed = true;
       reject(cause);
+      try { transaction.abort(); } catch {}
     };
 
     transaction.oncomplete = () => {
