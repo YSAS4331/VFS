@@ -151,8 +151,15 @@ export class VFS {
   }
 
   async close() {
-    await this.provider.close?.();
-    this.listeners.clear();
+    try {
+      await this.ready;
+    } finally {
+      try {
+        await this.provider.close?.();
+      } finally {
+        this.listeners.clear();
+      }
+    }
   }
 }
 
