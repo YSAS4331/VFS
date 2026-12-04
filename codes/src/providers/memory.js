@@ -2,6 +2,10 @@ import { error } from "../errors.js";
 import { dirname, normalizePath } from "../path.js";
 
 const cloneBytes = (value) => new Uint8Array(value);
+function touchDirectory(nodes, path) {
+  const node = nodes.get(path);
+  if (node?.type === "directory") node.modifiedAt = Date.now();
+}
 
 function getNode(nodes, path) {
   const parent = dirname(path);
@@ -58,6 +62,7 @@ export class MemoryProvider {
       createdAt: existing?.createdAt ?? now,
       modifiedAt: now
     });
+    if (!existing) touchDirectory(this.nodes, parent);
   }
 
   async appendFile(path, data, options = {}) {
@@ -83,6 +88,7 @@ export class MemoryProvider {
       createdAt: existing?.createdAt ?? now,
       modifiedAt: now
     });
+    if (!existing) touchDirectory(this.nodes, parent);
   }
 
   async truncate(path, size = 0) {
@@ -122,6 +128,7 @@ export class MemoryProvider {
       if (parent.type !== "directory") throw error("ENOTDIR", dirname(current));
       const now = Date.now();
       this.nodes.set(current, { type: "directory", createdAt: now, modifiedAt: now });
+      touchDirectory(this.nodes, dirname(current));
     }
   }
 
@@ -151,6 +158,7 @@ export class MemoryProvider {
       for (const key of descendants) this.nodes.delete(key);
     }
     this.nodes.delete(path);
+    touchDirectory(this.nodes, dirname(path));
   }
 
   async rename(from, to) {
@@ -165,11 +173,15 @@ export class MemoryProvider {
     if (parent.type !== "directory") throw error("ENOTDIR", parentPath);
     if (source.type === "directory" && to.startsWith(from + "/")) throw error("EINVAL", from, to);
 
+    const sourceParent = dirname(from);
+    const destinationParent = dirname(to);
     const moved = [...this.nodes.entries()].filter(([path]) => path === from || path.startsWith(from + "/"));
     for (const [path] of moved) this.nodes.delete(path);
     for (const [path, node] of moved) {
       const nextPath = to + path.slice(from.length);
       this.nodes.set(nextPath, { ...node, data: node.data ? cloneBytes(node.data) : undefined });
     }
+    touchDirectory(this.nodes, sourceParent);
+    if (destinationParent !== sourceParent) touchDirectory(this.nodes, destinationParent);
   }
 }

@@ -105,7 +105,7 @@ Paths are normalized to absolute virtual paths. Both slash styles are accepted a
 
 `fs.on(type, callback)` subscribes to an event and returns an unsubscribe function. Use `fs.off(type, callback)` to unsubscribe manually.
 
-Every successful mutation emits one `change` event. Its `operation` is one of `mkdir`, `write`, `append`, `truncate`, `delete`, `rename`, or `copy`. Events include `type`, `operation`, `path`, and a Unix-millisecond `timestamp`. For `rename` and `copy`, `path` is the source path and `dest` is the destination path; for other operations, `path` is the affected path. Failed operations emit no `change` event.
+Every successful mutation emits one `change` event. Listener exceptions do not turn a successful filesystem operation into a rejection. Supply `new VFS({ onListenerError(error, event) })` to receive listener failures; without it, failures are logged to the console. Its `operation` is one of `mkdir`, `write`, `append`, `truncate`, `delete`, `rename`, or `copy`. Events include `type`, `operation`, `path`, and a Unix-millisecond `timestamp`. For `rename` and `copy`, `path` is the source path and `dest` is the destination path; for other operations, `path` is the affected path. Failed operations emit no `change` event.
 
 ```js
 const unsubscribe = fs.on("change", (event) => {
@@ -121,11 +121,11 @@ A wildcard subscription (`fs.on("*", callback)`) receives all emitted events. `c
 ### Lifecycle
 
 - `fs.ready` — promise for provider initialization
-- `fs.close()` — waits for provider initialization to settle, closes the provider if supported, and clears listeners (including when initialization rejects)
+- `fs.close()` — waits for provider initialization to settle, closes the provider if supported, and clears listeners (including when initialization rejects). It is idempotent; operations after closing begins reject with `EBADF`.
 
 ## Errors
 
-Operations reject with `VFSError` for filesystem errors. Its `code` property uses familiar codes such as `ENOENT`, `EEXIST`, `ENOTDIR`, `EISDIR`, `ENOTEMPTY`, and `EINVAL`.
+Operations reject with `VFSError` for filesystem errors. Its `code` property uses familiar codes such as `ENOENT`, `EEXIST`, `ENOTDIR`, `EISDIR`, `ENOTEMPTY`, and `EINVAL`, plus `EBADF` for a closed instance.
 
 ## Development
 

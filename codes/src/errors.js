@@ -16,7 +16,8 @@ export function error(code, path, dest) {
     EISDIR: `Is a directory: ${path}`,
     ENOTEMPTY: `Directory is not empty: ${path}`,
     EINVAL: `Invalid path: ${path}`,
-    ENOTSUP: "The provider does not support this operation."
+    ENOTSUP: "The provider does not support this operation.",
+    EBADF: "The VFS instance is closed."
   };
   return new VFSError(code, messages[code] ?? `VFS error: ${code}`, { path, dest });
 }
