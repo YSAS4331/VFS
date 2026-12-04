@@ -30,5 +30,8 @@ export function basename(path) {
 }
 
 export function joinPath(...parts) {
+  if (parts.some((part) => typeof part !== "string")) {
+    throw error("EINVAL", String(parts.find((part) => typeof part !== "string")));
+  }
   return normalizePath(parts.filter(Boolean).join("/"));
 }

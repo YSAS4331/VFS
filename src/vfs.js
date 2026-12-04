@@ -121,6 +121,9 @@ export class VFS {
   async truncate(path, size = 0) {
     await this.ready;
     path = normalizePath(path);
+    if (!Number.isSafeInteger(size) || size < 0) {
+      throw new TypeError("size must be a non-negative safe integer");
+    }
     await this.provider.truncate(path, size);
     this.emit("change", { operation: "truncate", path });
   }
@@ -141,12 +144,16 @@ export class VFS {
     )) {
       throw new TypeError("Provider readdir() must return an array of direct child names");
     }
+    if (new Set(result).size !== result.length) {
+      throw new TypeError("Provider readdir() must not return duplicate entry names");
+    }
+
     const names = [...result].sort((a, b) => a.localeCompare(b));
     if (!options.withFileTypes) return names;
 
     return Promise.all(names.map(async (name) => ({
       name,
-      ...await this.provider.stat(joinPath(path, name))
+      ...await this.stat(joinPath(path, name))
     })));
   }
 
@@ -173,6 +180,7 @@ export class VFS {
     await this.ready;
     from = normalizePath(from);
     to = normalizePath(to);
+    if (from === to) throw new VFSError("EINVAL", "Source and destination must be different paths", { path: from, dest: to });
     const data = await this.readFile(from);
     await this.provider.writeFile(to, data, options);
     this.emit("change", { operation: "copy", path: from, dest: to });
