@@ -571,6 +571,24 @@ async function run() {
     assert(closed, "provider cleanup was skipped after readiness failure");
     assert(instance.listeners.size === 0, "listeners were not cleared");
   });
+  await test("operations reject a file used as an ancestor with ENOTDIR", async () => {
+    await fs.writeTextFile("/ancestor-file", "x");
+    for (const [operation, run] of [
+      ["stat", () => fs.stat("/ancestor-file/child")],
+      ["readFile", () => fs.readFile("/ancestor-file/child")],
+      ["truncate", () => fs.truncate("/ancestor-file/child")],
+      ["readdir", () => fs.readdir("/ancestor-file/child")],
+      ["delete", () => fs.delete("/ancestor-file/child")],
+      ["rename", () => fs.rename("/ancestor-file/child", "/renamed-child")]
+    ]) {
+      let rejected = false;
+      try { await run(); } catch (cause) { rejected = cause?.code === "ENOTDIR"; }
+      assert(rejected, operation + " should reject with ENOTDIR");
+    }
+    assert(await fs.readTextFile("/ancestor-file") === "x", "ancestor file was modified");
+    await fs.delete("/ancestor-file");
+  });
+
   await test("exists helpers treat provider ENOENT as a missing path", async () => {
     class MissingProvider extends MemoryProvider {
       async stat(path) {
