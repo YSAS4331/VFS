@@ -543,6 +543,27 @@ async function run() {
     assert(instance.listeners.size === 0, "listeners were not cleared");
   });
 
+  await test("close waits for an in-flight provider operation", async () => {
+    let release;
+    let started = false;
+    let closed = false;
+    const gate = new Promise(resolve => { release = resolve; });
+    class DelayedProvider extends MemoryProvider {
+      async writeFile(path, data, options) { started = true; await gate; return super.writeFile(path, data, options); }
+      async close() { closed = true; }
+    }
+    const instance = new VFS({ provider: new DelayedProvider() });
+    const writing = instance.writeTextFile("/pending.txt", "pending");
+    while (!started) await Promise.resolve();
+    const closing = instance.close();
+    await Promise.resolve();
+    assert(!closed, "provider closed while a write was in flight");
+    release();
+    await writing;
+    await closing;
+    assert(closed, "provider cleanup did not run after the write completed");
+  });
+
   await test("close waits for provider readiness before cleanup", async () => {
     let release;
     let closed = false;

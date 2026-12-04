@@ -121,7 +121,7 @@ A wildcard subscription (`fs.on("*", callback)`) receives all emitted events. `c
 ### Lifecycle
 
 - `fs.ready` — promise for provider initialization
-- `fs.close()` — waits for provider initialization to settle, closes the provider if supported, and clears listeners (including when initialization rejects). It is idempotent; operations after closing begins reject with `EBADF`.
+- `fs.close()` — waits for provider initialization to settle and for already-started provider operations to finish, then closes the provider if supported and clears listeners (including when initialization rejects). It is idempotent; operations after closing begins reject with `EBADF`.
 
 ## Errors
 
