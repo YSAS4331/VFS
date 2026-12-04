@@ -30,7 +30,7 @@ jobs:
 
       - name: Build minified bundle
         working-directory: source
-        run: npx --yes esbuild@0.25.12 codes/index.js --bundle --minify --format=esm --target=es2020 --outfile=vfs.min.js
+        run: npx --yes esbuild@0.25.12 codes/index.js --bundle --minify --format=esm --target=es2020 --outfile=codes/vfs.min.js
 
       - name: Checkout main
         uses: actions/checkout@v4
@@ -38,12 +38,10 @@ jobs:
           ref: main
           path: main
 
-      - name: Sync files outside codes to main
+      - name: Publish codes as the main root
         run: |
-          rsync -a --delete \
-            --exclude='.git/' \
-            --exclude='codes/' \
-            source/ main/
+          rsync -a --delete --exclude='.git/' source/codes/ main/
+          cp source/README.md source/LICENSE main/
 
       - name: Publish changes to main
         run: |
@@ -55,5 +53,5 @@ jobs:
             echo "Main is already up to date."
             exit 0
           fi
-          git commit -m "build: sync development files"
+          git commit -m "build: publish codes directory"
           git push origin main
