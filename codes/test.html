@@ -225,15 +225,36 @@ async function run() {
     await fs.delete(root, { recursive: true });
     assert(!(await fs.exists(root)), "directory still exists");
   });
-  await test("change event is emitted", async () => {
-    let received = false;
-    const off = fs.on("change", (event) => {
-      if (event.operation === "write" && event.path === "/event.txt") received = true;
-    });
-    await fs.writeTextFile("/event.txt", "event");
+
+  await test("all successful mutations emit a consistent change event", async () => {
+    const events = [];
+    const off = fs.on("change", (event) => events.push(event));
+    await fs.mkdir("/events");
+    await fs.writeTextFile("/events/a.txt", "a");
+    await fs.rename("/events/a.txt", "/events/b.txt");
+    await fs.copyFile("/events/b.txt", "/events/c.txt");
+    await fs.delete("/events/b.txt");
+    await fs.delete("/events/c.txt");
+    await fs.delete("/events");
     off();
-    assert(received, "change event not received");
-    await fs.delete("/event.txt");
+
+    const operations = events.map((event) => event.operation);
+    assert(operations.join(",") === "mkdir,write,rename,copy,delete,delete,delete", "unexpected operations: " + operations.join(","));
+    assert(events.every((event) => event.type === "change" && typeof event.timestamp === "number"), "event metadata missing");
+    assert(events[2].path === "/events/a.txt" && events[2].dest === "/events/b.txt", "rename paths mismatch");
+    assert(events[3].path === "/events/b.txt" && events[3].dest === "/events/c.txt", "copy paths mismatch");
+    assert(events[0].path === "/events" && events[1].path === "/events/a.txt", "path mismatch");
+  });
+
+  await test("failed mutations do not emit change events", async () => {
+    let count = 0;
+    const off = fs.on("change", () => count++);
+    let rejected = false;
+    try { await fs.writeTextFile("/missing/file.txt", "x"); }
+    catch (cause) { rejected = cause?.code === "ENOENT"; }
+    off();
+    assert(rejected, "expected ENOENT");
+    assert(count === 0, "failed operation emitted a change event");
   });
 
   await fs.close();
