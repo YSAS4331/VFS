@@ -137,7 +137,14 @@ Operations reject with `VFSError` for filesystem errors. Its `code` property use
 
 ## Development
 
-Development source lives in `codes/` on the `dev` branch. Pushes to `dev` bundle and minify `codes/index.js` into `vfs.min.js`, then publish generated output and documentation to `main`.
+The `codes/` directory is the publish root. Its contents are copied to the root of the `main` branch.
+
+- `codes/index.js` — public ESM entry point
+- `codes/src/` — implementation modules
+- `codes/vfs.min.js` — generated ESM bundle
+- `codes/test.html` — browser test page
+
+Pushes to `dev` bundle `codes/index.js` into `codes/vfs.min.js`, then publish the complete contents of `codes/` to the root of `main`. The repository-level README and LICENSE are copied alongside the published files.
 
 ## Status
 
