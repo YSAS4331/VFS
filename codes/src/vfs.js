@@ -102,7 +102,7 @@ export class VFS {
   async readdir(path = "/", options = {}) {
     await this.ready;
     path = normalizePath(path);
-    const names = await this.provider.readdir(path);
+    const names = [...await this.provider.readdir(path)].sort((a, b) => a.localeCompare(b));
     if (!options.withFileTypes) return names;
 
     return Promise.all(names.map(async (name) => ({
