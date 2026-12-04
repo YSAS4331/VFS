@@ -52,6 +52,32 @@ export class MemoryProvider {
     });
   }
 
+  async appendFile(path, data, options = {}) {
+    path = normalizePath(path);
+    if (path === "/") throw error("EISDIR", path);
+    const parent = dirname(path);
+    const parentNode = this.nodes.get(parent);
+    if (!parentNode) throw error("ENOENT", parent);
+    if (parentNode.type !== "directory") throw error("ENOTDIR", parent);
+
+    const existing = this.nodes.get(path);
+    if (existing?.type === "directory") throw error("EISDIR", path);
+    if (existing && options.flag === "ax") throw error("EEXIST", path);
+
+    const previous = existing?.data ?? new Uint8Array();
+    const appended = new Uint8Array(previous.byteLength + data.byteLength);
+    appended.set(previous);
+    appended.set(data, previous.byteLength);
+
+    const now = Date.now();
+    this.nodes.set(path, {
+      type: "file",
+      data: appended,
+      createdAt: existing?.createdAt ?? now,
+      modifiedAt: now
+    });
+  }
+
   async mkdir(path, options = {}) {
     path = normalizePath(path);
     if (path === "/") return;

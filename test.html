@@ -95,6 +95,42 @@ async function run() {
     await fs.writeTextFile(file, "VFS test ✓");
     assert(await fs.readTextFile(file) === "VFS test ✓", "text did not round-trip");
   });
+  await test("appendFile appends text to an existing file", async () => {
+    await fs.writeTextFile(root + "/append.txt", "first");
+    await fs.appendFile(root + "/append.txt", " second");
+    assert(await fs.readTextFile(root + "/append.txt") === "first second", "text was not appended");
+  });
+  await test("appendFile creates a missing file", async () => {
+    const target = root + "/created-by-append.txt";
+    await fs.appendFile(target, "created");
+    assert(await fs.readTextFile(target) === "created", "file was not created with appended data");
+  });
+  await test("appendFile supports binary data", async () => {
+    const target = root + "/binary-append.bin";
+    await fs.writeFile(target, new Uint8Array([1, 2]));
+    await fs.appendFile(target, new Uint8Array([3, 4]));
+    const bytes = await fs.readFile(target);
+    assert(bytes.join(",") === "1,2,3,4", "binary bytes mismatch");
+  });
+  await test("appendFile emits an append change event", async () => {
+    const events = [];
+    const off = fs.on("change", (event) => events.push(event));
+    await fs.appendFile(root + "/event-append.txt", "x");
+    off();
+    assert(events.length === 1, "expected exactly one change event");
+    assert(events[0].operation === "append" && events[0].path === root + "/event-append.txt", "unexpected event payload");
+  });
+  await test("appendFile rejects invalid parent paths without emitting an event", async () => {
+    let count = 0;
+    const off = fs.on("change", () => count++);
+    let rejected = false;
+    try { await fs.appendFile(root + "/missing/child.txt", "x"); }
+    catch (cause) { rejected = cause?.code === "ENOENT"; }
+    off();
+    assert(rejected, "expected ENOENT");
+    assert(count === 0, "failed append emitted a change event");
+  });
+
   await test("writeFile rejects a missing parent directory", async () => {
     let rejected = false;
     try { await fs.writeTextFile(root + "/missing/file.txt", "x"); }
