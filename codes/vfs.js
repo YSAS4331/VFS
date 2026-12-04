@@ -1,9 +1,8 @@
-import { VFSError, error } from "./errors.js";
+import { VFSError } from "./errors.js";
 import { MemoryProvider } from "./providers/memory.js";
 import { normalizePath } from "./path.js";
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
 
 function toBytes(value) {
   if (typeof value === "string") return encoder.encode(value);
