@@ -9,6 +9,13 @@ const REQUIRED_PROVIDER_METHODS = [
   "mkdir", "readdir", "delete", "rename"
 ];
 
+function assertOptions(options, name) {
+  if (options === null || typeof options !== "object" || Array.isArray(options)) throw new TypeError(name + " must be an object");
+  return options;
+}
+function assertFlag(options, allowed, name) {
+  if (options.flag !== undefined && !allowed.includes(options.flag)) throw new TypeError(name + ".flag must be one of: " + allowed.join(", "));
+}
 function toBytes(value) {
   if (typeof value === "string") return encoder.encode(value);
   if (value instanceof Uint8Array) return new Uint8Array(value);
@@ -29,8 +36,12 @@ export class VFS {
       throw new TypeError("provider is missing required methods: " + missing.join(", "));
     }
 
+    if (options.onListenerError !== undefined && typeof options.onListenerError !== "function") throw new TypeError("onListenerError must be a function");
     this.provider = provider;
     this.listeners = new Map();
+    this.onListenerError = options.onListenerError;
+    this.closed = false;
+    this.closePromise = null;
     this.ready = Promise.resolve(this.provider.ready);
   }
 
@@ -51,11 +62,24 @@ export class VFS {
 
   emit(type, detail) {
     const event = Object.freeze({ type, ...detail, timestamp: Date.now() });
-    for (const callback of this.listeners.get(type) ?? []) callback(event);
-    for (const callback of this.listeners.get("*") ?? []) callback(event);
+    const callbacks = [...(this.listeners.get(type) ?? []), ...(this.listeners.get("*") ?? [])];
+    for (const callback of callbacks) {
+      try { callback(event); }
+      catch (cause) {
+        if (this.onListenerError) {
+          try { this.onListenerError(cause, event); }
+          catch (handlerError) { console.error("VFS onListenerError failed:", handlerError); }
+        } else console.error("VFS event listener failed:", cause);
+      }
+    }
+  }
+
+  assertOpen() {
+    if (this.closed) throw new VFSError("EBADF", "VFS instance is closed");
   }
 
   async stat(path) {
+    this.assertOpen();
     await this.ready;
     const result = await this.provider.stat(normalizePath(path));
     if (!result || typeof result !== "object" ||
@@ -85,6 +109,7 @@ export class VFS {
   }
 
   async readFile(path) {
+    this.assertOpen();
     await this.ready;
     const result = await this.provider.readFile(normalizePath(path));
     if (!(result instanceof Uint8Array)) {
@@ -99,6 +124,9 @@ export class VFS {
   }
 
   async writeFile(path, data, options = {}) {
+    this.assertOpen();
+    assertOptions(options, "options");
+    assertFlag(options, ["w", "wx"], "options");
     await this.ready;
     path = normalizePath(path);
     await this.provider.writeFile(path, toBytes(data), options);
@@ -111,6 +139,9 @@ export class VFS {
   }
 
   async appendFile(path, data, options = {}) {
+    this.assertOpen();
+    assertOptions(options, "options");
+    assertFlag(options, ["a", "ax"], "options");
     await this.ready;
     path = normalizePath(path);
     const bytes = toBytes(data);
@@ -119,6 +150,7 @@ export class VFS {
   }
 
   async truncate(path, size = 0) {
+    this.assertOpen();
     await this.ready;
     path = normalizePath(path);
     if (!Number.isSafeInteger(size) || size < 0) {
@@ -129,6 +161,9 @@ export class VFS {
   }
 
   async mkdir(path, options = {}) {
+    this.assertOpen();
+    assertOptions(options, "options");
+    if (options.recursive !== undefined && typeof options.recursive !== "boolean") throw new TypeError("options.recursive must be a boolean");
     await this.ready;
     path = normalizePath(path);
     await this.provider.mkdir(path, { recursive: options.recursive ?? true });
@@ -136,6 +171,9 @@ export class VFS {
   }
 
   async readdir(path = "/", options = {}) {
+    this.assertOpen();
+    assertOptions(options, "options");
+    if (options.withFileTypes !== undefined && typeof options.withFileTypes !== "boolean") throw new TypeError("options.withFileTypes must be a boolean");
     await this.ready;
     path = normalizePath(path);
     const result = await this.provider.readdir(path);
@@ -158,6 +196,9 @@ export class VFS {
   }
 
   async delete(path, options = {}) {
+    this.assertOpen();
+    assertOptions(options, "options");
+    if (options.recursive !== undefined && typeof options.recursive !== "boolean") throw new TypeError("options.recursive must be a boolean");
     await this.ready;
     path = normalizePath(path);
     await this.provider.delete(path, { recursive: options.recursive ?? false });
@@ -165,11 +206,12 @@ export class VFS {
   }
 
   async rename(from, to) {
+    this.assertOpen();
     await this.ready;
     from = normalizePath(from);
     to = normalizePath(to);
     if (from === to) {
-      await this.provider.stat(from);
+      await this.stat(from);
       return;
     }
     await this.provider.rename(from, to);
@@ -177,6 +219,9 @@ export class VFS {
   }
 
   async copyFile(from, to, options = {}) {
+    this.assertOpen();
+    assertOptions(options, "options");
+    assertFlag(options, ["w", "wx"], "options");
     await this.ready;
     from = normalizePath(from);
     to = normalizePath(to);
@@ -197,16 +242,18 @@ export class VFS {
     catch (cause) { if (cause?.code === "ENOENT") return false; throw cause; }
   }
 
-  async close() {
-    try {
-      await this.ready;
-    } finally {
+  close() {
+    if (this.closePromise) return this.closePromise;
+    this.closed = true;
+    this.closePromise = (async () => {
       try {
-        await this.provider.close?.();
+        await this.ready;
       } finally {
-        this.listeners.clear();
+        try { await this.provider.close?.(); }
+        finally { this.listeners.clear(); }
       }
-    }
+    })();
+    return this.closePromise;
   }
 }
 

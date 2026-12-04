@@ -711,6 +711,127 @@ async function run() {
     await fs.delete(target);
   });
 
+
+  await test("write and append reject unsupported flags", async () => {
+    for (const [run, label] of [
+      [() => fs.writeFile("/invalid-write-flag", "x", { flag: "ax" }), "write"],
+      [() => fs.appendFile("/invalid-append-flag", "x", { flag: "wx" }), "append"],
+      [() => fs.copyFile(file, "/invalid-copy-flag", { flag: "ax" }), "copy"]
+    ]) {
+      let rejected = false;
+      try { await run(); } catch (cause) { rejected = cause instanceof TypeError; }
+      assert(rejected, label + " accepted an unsupported flag");
+    }
+  });
+  await test("filesystem methods validate option object types", async () => {
+    for (const run of [
+      () => fs.writeFile("/bad-options", "x", null),
+      () => fs.appendFile("/bad-options", "x", []),
+      () => fs.mkdir("/bad-options", null),
+      () => fs.readdir("/", null),
+      () => fs.delete("/bad-options", null),
+      () => fs.copyFile(file, "/bad-options", null)
+    ]) {
+      let rejected = false;
+      try { await run(); } catch (cause) { rejected = cause instanceof TypeError; }
+      assert(rejected, "invalid options were accepted");
+    }
+  });
+  await test("filesystem methods validate boolean options", async () => {
+    for (const run of [
+      () => fs.mkdir("/bad-recursive", { recursive: "yes" }),
+      () => fs.delete(file, { recursive: 1 }),
+      () => fs.readdir("/", { withFileTypes: "yes" })
+    ]) {
+      let rejected = false;
+      try { await run(); } catch (cause) { rejected = cause instanceof TypeError; }
+      assert(rejected, "invalid boolean option was accepted");
+    }
+  });
+  await test("event listener exceptions do not fail successful mutations", async () => {
+    const errors = [];
+    const instance = new VFS({ onListenerError: (cause, event) => errors.push([cause, event]) });
+    const delivered = [];
+    instance.on("change", () => { throw new Error("listener failure"); });
+    instance.on("change", event => delivered.push(event));
+    await instance.mkdir("/listener-isolation");
+    assert(await instance.isDirectory("/listener-isolation"), "mutation did not complete");
+    assert(delivered.length === 1, "later listener was skipped");
+    assert(errors.length === 1 && errors[0][1].operation === "mkdir", "listener error was not reported");
+    await instance.delete("/listener-isolation");
+    await instance.close();
+  });
+  await test("event listener error handler must be a function", async () => {
+    let rejected = false;
+    try { new VFS({ onListenerError: true }); } catch (cause) { rejected = cause instanceof TypeError; }
+    assert(rejected, "invalid error handler was accepted");
+  });
+  await test("close is idempotent and provider cleanup runs once", async () => {
+    let closes = 0;
+    const provider = new MemoryProvider();
+    provider.close = async () => { closes++; };
+    const instance = new VFS({ provider });
+    const first = instance.close();
+    const second = instance.close();
+    assert(first === second, "close did not return the same promise");
+    await Promise.all([first, second]);
+    assert(closes === 1, "provider cleanup ran more than once");
+  });
+  await test("closed VFS rejects further operations with EBADF", async () => {
+    const instance = new VFS();
+    await instance.close();
+    let rejected = false;
+    try { await instance.stat("/"); } catch (cause) { rejected = cause?.code === "EBADF"; }
+    assert(rejected, "closed instance accepted an operation");
+  });
+  await test("directory timestamps update when direct entries are created or removed", async () => {
+    const originalNow = Date.now;
+    let tick = 1000;
+    Date.now = () => ++tick;
+    try {
+      const instance = new VFS({ provider: new MemoryProvider() });
+      await instance.mkdir("/mtime");
+      const beforeWrite = (await instance.stat("/mtime")).modifiedAt;
+      await instance.writeTextFile("/mtime/a.txt", "a");
+      const afterWrite = (await instance.stat("/mtime")).modifiedAt;
+      assert(afterWrite > beforeWrite, "creating a file did not update parent modifiedAt");
+      await instance.delete("/mtime/a.txt");
+      assert((await instance.stat("/mtime")).modifiedAt > afterWrite, "deleting a file did not update parent modifiedAt");
+      await instance.close();
+    } finally { Date.now = originalNow; }
+  });
+  await test("rename updates both parent directory timestamps", async () => {
+    const originalNow = Date.now;
+    let tick = 2000;
+    Date.now = () => ++tick;
+    try {
+      const instance = new VFS({ provider: new MemoryProvider() });
+      await instance.mkdir("/left");
+      await instance.mkdir("/right");
+      await instance.writeTextFile("/left/a.txt", "a");
+      const leftBefore = (await instance.stat("/left")).modifiedAt;
+      const rightBefore = (await instance.stat("/right")).modifiedAt;
+      await instance.rename("/left/a.txt", "/right/a.txt");
+      assert((await instance.stat("/left")).modifiedAt > leftBefore, "source parent timestamp was not updated");
+      assert((await instance.stat("/right")).modifiedAt > rightBefore, "destination parent timestamp was not updated");
+      await instance.close();
+    } finally { Date.now = originalNow; }
+  });
+  await test("overwriting file contents does not update parent directory timestamp", async () => {
+    const originalNow = Date.now;
+    let tick = 3000;
+    Date.now = () => ++tick;
+    try {
+      const instance = new VFS({ provider: new MemoryProvider() });
+      await instance.mkdir("/stable");
+      await instance.writeTextFile("/stable/a.txt", "a");
+      const before = (await instance.stat("/stable")).modifiedAt;
+      await instance.writeTextFile("/stable/a.txt", "b");
+      assert((await instance.stat("/stable")).modifiedAt === before, "overwriting contents changed parent directory timestamp");
+      await instance.close();
+    } finally { Date.now = originalNow; }
+  });
+
   await fs.close();
   summary.textContent = passed + " / " + total + " tests passed";
   runButton.disabled = false;
