@@ -1,0 +1,131 @@
+import { VFSError, error } from "./errors.js";
+import { MemoryProvider } from "./providers/memory.js";
+import { normalizePath } from "./path.js";
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+function toBytes(value) {
+  if (typeof value === "string") return encoder.encode(value);
+  if (value instanceof Uint8Array) return new Uint8Array(value);
+  if (value instanceof ArrayBuffer) return new Uint8Array(value.slice(0));
+  if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
+  throw new TypeError("File data must be a string, ArrayBuffer, or typed array.");
+}
+
+export class VFS {
+  constructor(options = {}) {
+    this.provider = options.provider ?? new MemoryProvider();
+    this.listeners = new Map();
+    this.ready = Promise.resolve(this.provider.ready);
+  }
+
+  on(type, callback) {
+    if (typeof callback !== "function") throw new TypeError("callback must be a function");
+    const listeners = this.listeners.get(type) ?? new Set();
+    listeners.add(callback);
+    this.listeners.set(type, listeners);
+    return () => this.off(type, callback);
+  }
+
+  off(type, callback) {
+    const listeners = this.listeners.get(type);
+    if (!listeners) return;
+    listeners.delete(callback);
+    if (!listeners.size) this.listeners.delete(type);
+  }
+
+  emit(type, detail) {
+    const event = Object.freeze({ type, ...detail, timestamp: Date.now() });
+    for (const callback of this.listeners.get(type) ?? []) callback(event);
+    for (const callback of this.listeners.get("*") ?? []) callback(event);
+  }
+
+  async stat(path) {
+    await this.ready;
+    return this.provider.stat(normalizePath(path));
+  }
+
+  async exists(path) {
+    try {
+      await this.stat(path);
+      return true;
+    } catch (cause) {
+      if (cause?.code === "ENOENT") return false;
+      throw cause;
+    }
+  }
+
+  async readFile(path) {
+    await this.ready;
+    return this.provider.readFile(normalizePath(path));
+  }
+
+  async readTextFile(path, options = {}) {
+    const bytes = await this.readFile(path);
+    return new TextDecoder(options.encoding ?? "utf-8", { fatal: options.fatal ?? false }).decode(bytes);
+  }
+
+  async writeFile(path, data, options = {}) {
+    await this.ready;
+    path = normalizePath(path);
+    await this.provider.writeFile(path, toBytes(data), options);
+    this.emit("change", { operation: "write", path });
+  }
+
+  async writeTextFile(path, text, options = {}) {
+    if (typeof text !== "string") throw new TypeError("text must be a string");
+    return this.writeFile(path, text, options);
+  }
+
+  async mkdir(path, options = {}) {
+    await this.ready;
+    path = normalizePath(path);
+    await this.provider.mkdir(path, { recursive: options.recursive ?? true });
+    this.emit("change", { operation: "mkdir", path });
+  }
+
+  async readdir(path = "/") {
+    await this.ready;
+    return this.provider.readdir(normalizePath(path));
+  }
+
+  async delete(path, options = {}) {
+    await this.ready;
+    path = normalizePath(path);
+    await this.provider.delete(path, { recursive: options.recursive ?? false });
+    this.emit("change", { operation: "delete", path });
+  }
+
+  async rename(from, to) {
+    await this.ready;
+    from = normalizePath(from);
+    to = normalizePath(to);
+    if (from === to) return;
+    await this.provider.rename(from, to);
+    this.emit("change", { operation: "rename", path: from, dest: to });
+  }
+
+  async copyFile(from, to, options = {}) {
+    const data = await this.readFile(from);
+    await this.writeFile(to, data, options);
+    this.emit("copy", { path: normalizePath(from), dest: normalizePath(to) });
+  }
+
+  async isFile(path) {
+    try { return (await this.stat(path)).type === "file"; }
+    catch (cause) { if (cause?.code === "ENOENT") return false; throw cause; }
+  }
+
+  async isDirectory(path) {
+    try { return (await this.stat(path)).type === "directory"; }
+    catch (cause) { if (cause?.code === "ENOENT") return false; throw cause; }
+  }
+
+  async close() {
+    await this.provider.close?.();
+    this.listeners.clear();
+  }
+}
+
+export { VFSError };
