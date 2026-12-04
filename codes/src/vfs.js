@@ -4,6 +4,11 @@ import { normalizePath, joinPath } from "./path.js";
 
 const encoder = new TextEncoder();
 
+const REQUIRED_PROVIDER_METHODS = [
+  "stat", "readFile", "writeFile", "appendFile", "truncate",
+  "mkdir", "readdir", "delete", "rename"
+];
+
 function toBytes(value) {
   if (typeof value === "string") return encoder.encode(value);
   if (value instanceof Uint8Array) return new Uint8Array(value);
@@ -14,7 +19,17 @@ function toBytes(value) {
 
 export class VFS {
   constructor(options = {}) {
-    this.provider = options.provider ?? new MemoryProvider();
+    const provider = options.provider ?? new MemoryProvider();
+    if ((typeof provider !== "object" && typeof provider !== "function") || provider === null) {
+      throw new TypeError("provider must be an object");
+    }
+
+    const missing = REQUIRED_PROVIDER_METHODS.filter((method) => typeof provider[method] !== "function");
+    if (missing.length) {
+      throw new TypeError("provider is missing required methods: " + missing.join(", "));
+    }
+
+    this.provider = provider;
     this.listeners = new Map();
     this.ready = Promise.resolve(this.provider.ready);
   }
