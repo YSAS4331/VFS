@@ -153,12 +153,12 @@ async function runBasic() {
   results.replaceChildren();
   let passed = 0;
   let total = 0;
-  for (const [label, provider] of [
-    ["MemoryProvider", new MemoryProvider()],
-    ["IndexedDBProvider", new IndexedDBProvider({ name: DB_NAME })]
+  for (const [label, createProvider] of [
+    ["MemoryProvider", () => new MemoryProvider()],
+    ["IndexedDBProvider", () => new IndexedDBProvider({ name: DB_NAME })]
   ]) {
     try {
-      const result = await runProviderSuite(label, provider);
+      const result = await runProviderSuite(label, createProvider());
       passed += result.passed;
       total += result.total;
     } catch (cause) {
