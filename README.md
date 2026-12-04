@@ -2,35 +2,111 @@
 
 A lightweight, provider-based Virtual File System library for JavaScript.
 
-VFS is designed to provide a consistent file and directory API across different storage backends. It is intended to work in browsers and other JavaScript environments without requiring a package manager.
+## Features
 
-## Goals
-
-- A storage-agnostic core with pluggable providers
-- A consistent, promise-based API
-- File and directory operations
-- Path normalization and validation
+- Promise-based file and directory APIs
+- Provider-based storage architecture
+- In-memory storage with `MemoryProvider`
+- Path normalization
+- File and directory metadata
 - Change events
-- Browser-friendly ESM distribution
+- Binary and UTF-8 text file operations
 - No runtime dependencies
 
-## Planned providers
+## Installation
 
-- `MemoryProvider`
-- `IndexedDBProvider`
-- `FileSystemProvider` (File System Access API)
+Load the ESM bundle from jsDelivr:
 
-Provider availability and support will be documented as implementations are added.
+```js
+import { VFS, MemoryProvider } from "https://cdn.jsdelivr.net/gh/YSAS4331/VFS@main/vfs.min.js";
+```
+
+## Quick start
+
+```js
+import { VFS } from "https://cdn.jsdelivr.net/gh/YSAS4331/VFS@main/vfs.min.js";
+
+const fs = new VFS();
+
+await fs.mkdir("/src");
+await fs.writeTextFile("/src/main.js", 'console.log("Hello, VFS");');
+
+const source = await fs.readTextFile("/src/main.js");
+console.log(source);
+
+console.log(await fs.readdir("/src"));
+console.log(await fs.stat("/src/main.js"));
+```
+
+## Providers
+
+The VFS core delegates storage operations to a provider. If no provider is supplied, an in-memory provider is used.
+
+```js
+import { VFS, MemoryProvider } from "https://cdn.jsdelivr.net/gh/YSAS4331/VFS@main/vfs.min.js";
+
+const fs = new VFS({
+  provider: new MemoryProvider()
+});
+```
+
+Custom providers can be supplied through the `provider` option. The current provider contract consists of asynchronous `stat`, `readFile`, `writeFile`, `mkdir`, `readdir`, `delete`, and `rename` methods. Provider implementations are responsible for storage; VFS handles normalized paths and public events.
+
+## API
+
+### File operations
+
+- `readFile(path)` — returns file contents as a `Uint8Array`
+- `readTextFile(path, options?)` — reads UTF-8 text
+- `writeFile(path, data, options?)` — writes a string, ArrayBuffer, or typed array
+- `writeTextFile(path, text, options?)` — writes text
+- `copyFile(from, to, options?)` — copies a file
+
+### Directory and metadata operations
+
+- `mkdir(path, { recursive? }?)` — creates a directory; recursive defaults to true
+- `readdir(path?)` — returns sorted child names; path defaults to `/`
+- `stat(path)` — returns `type`, `size`, `createdAt`, and `modifiedAt`
+- `exists(path)` — checks whether a path exists
+- `isFile(path)` / `isDirectory(path)` — checks the entry type
+- `delete(path, { recursive? }?)` — deletes a file or directory; recursive defaults to false
+- `rename(from, to)` — moves or renames a file or directory
+
+Paths are normalized to absolute virtual paths. Both slash styles are accepted as separators. Attempts to traverse above the virtual root remain at the root.
+
+### Events
+
+`fs.on(type, callback)` subscribes to an event and returns an unsubscribe function. Use `fs.off(type, callback)` to unsubscribe manually.
+
+The `change` event is emitted after successful writes, directory creation, deletion, and rename operations.
+
+```js
+const unsubscribe = fs.on("change", (event) => {
+  console.log(event.operation, event.path, event.dest);
+});
+
+await fs.writeTextFile("/note.txt", "Hello");
+unsubscribe();
+```
+
+Events include `type`, `operation`, `path`, and a Unix-millisecond `timestamp`. Rename events also include `dest`. A wildcard subscription (`fs.on("*", callback)`) receives all emitted events.
+
+### Lifecycle
+
+- `fs.ready` — promise for provider initialization
+- `fs.close()` — closes the provider, if supported, and clears listeners
+
+## Errors
+
+Operations reject with `VFSError` for filesystem errors. Its `code` property uses familiar codes such as `ENOENT`, `EEXIST`, `ENOTDIR`, `EISDIR`, `ENOTEMPTY`, and `EINVAL`.
 
 ## Development
 
-The development source lives in `codes/` on the `dev` branch.
-
-Pushes to `dev` run the build workflow. The workflow bundles and minifies the ESM entry point, then publishes the distributable and documentation to `main`. The generated browser bundle is named `vfs.min.js`.
+Development source lives in `codes/` on the `dev` branch. Pushes to `dev` bundle and minify `codes/index.js` into `vfs.min.js`, then publish generated output and documentation to `main`.
 
 ## Status
 
-VFS is under active development. The public API and provider contract are not finalized yet.
+The core API and in-memory provider are implemented. Persistent browser providers and additional features are planned.
 
 ## License
 
