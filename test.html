@@ -457,6 +457,35 @@ async function run() {
     assert(closed, "provider close was not called");
     assert(instance.listeners.size === 0, "listeners were not cleared");
   });
+
+  await test("close waits for provider readiness before cleanup", async () => {
+    let release;
+    let closed = false;
+    const gate = new Promise(resolve => { release = resolve; });
+    const provider = new MemoryProvider();
+    provider.ready = gate;
+    provider.close = async () => { closed = true; };
+    const instance = new VFS({ provider });
+    const closing = instance.close();
+    await Promise.resolve();
+    assert(!closed, "provider was closed before initialization completed");
+    release();
+    await closing;
+    assert(closed, "provider was not closed after initialization");
+  });
+
+  await test("close cleans up even when provider readiness rejects", async () => {
+    let closed = false;
+    const provider = new MemoryProvider();
+    provider.ready = Promise.reject(new Error("initialization failed"));
+    provider.close = async () => { closed = true; };
+    const instance = new VFS({ provider });
+    let rejected = false;
+    try { await instance.close(); } catch { rejected = true; }
+    assert(rejected, "close should preserve the readiness failure");
+    assert(closed, "provider cleanup was skipped after readiness failure");
+    assert(instance.listeners.size === 0, "listeners were not cleared");
+  });
   await test("failed mutations do not emit change events", async () => {
     let count = 0;
     const off = fs.on("change", () => count++);
