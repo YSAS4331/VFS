@@ -26,7 +26,7 @@ Provider availability and support will be documented as implementations are adde
 
 The development source lives in `src/` on the `dev` branch.
 
-Pushes to `dev` run the build workflow. The workflow bundles and minifies the ESM entry point, then publishes the distributable and documentation to `main`.
+Pushes to `dev` run the build workflow. The workflow bundles and minifies the ESM entry point, then publishes the distributable and documentation to `main`. The generated browser bundle is named `vfs.min.js`.
 
 ## Status
 
