@@ -48,7 +48,7 @@ export class IndexedDBProvider {
     }
 
     this.name = options.name ?? "VFS";
-    this.version = options.version ?? 1;
+    this.version = options.version ?? 2;
     this.db = null;
     this.ready = this.open();
   }
@@ -59,9 +59,24 @@ export class IndexedDBProvider {
 
       request.onupgradeneeded = () => {
         const db = request.result;
-        if (!db.objectStoreNames.contains("entries")) {
-          db.createObjectStore("entries", { keyPath: "path" });
-        }
+        const transaction = request.transaction;
+        const store = db.objectStoreNames.contains("entries")
+          ? transaction.objectStore("entries")
+          : db.createObjectStore("entries", { keyPath: "path" });
+
+        // Every filesystem has a root directory. Also seed it when upgrading
+        // databases created by earlier VFS versions.
+        const rootRequest = store.get("/");
+        rootRequest.onsuccess = () => {
+          if (rootRequest.result) return;
+          const now = Date.now();
+          store.put({
+            path: "/",
+            type: "directory",
+            createdAt: now,
+            modifiedAt: now
+          });
+        };
       };
 
       request.onsuccess = () => {
