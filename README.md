@@ -64,7 +64,7 @@ A custom provider is passed to `new VFS({ provider })`. The provider must be an 
 | `appendFile(path, data, options)` | Appends bytes, creating the file if needed. `data` is always a `Uint8Array`. Supports `{ flag: "ax" }` to reject an existing file. |
 | `truncate(path, size)` | Resizes an existing file to `size` bytes. Expanding must fill new bytes with `0x00`. |
 | `mkdir(path, options)` | Creates a directory. `options.recursive` is a boolean; VFS supplies `true` by default. |
-| `readdir(path)` | Returns an array of direct child names (non-empty strings without path separators, `.` or `..`), not recursive paths. VFS validates and sorts the result. |
+| `readdir(path)` | Returns an array of unique direct child names (non-empty strings without path separators, `.` or `..`), not recursive paths. VFS validates and sorts the result. |
 | `delete(path, options)` | Deletes a file or directory. `options.recursive` controls deletion of non-empty directories; VFS supplies `false` by default. |
 | `rename(from, to)` | Moves a file or directory. The destination must not already exist. |
 
@@ -86,8 +86,8 @@ The provider does **not** need to implement `copyFile`, `exists`, `isFile`, `isD
 - `writeFile(path, data, options?)` — writes a string, ArrayBuffer, or typed array
 - `writeTextFile(path, text, options?)` — writes text
 - `appendFile(path, data, options?)` — appends bytes or text; creates the file if it does not exist
-- `truncate(path, size?)` — resizes a file in bytes; defaults to 0, and fills expanded bytes with `0x00`
-- `copyFile(from, to, options?)` — copies a file
+- `truncate(path, size?)` — resizes a file in bytes; defaults to 0, and fills expanded bytes with `0x00`; size must be a non-negative safe integer
+- `copyFile(from, to, options?)` — copies a file; copying a path onto itself rejects with `EINVAL`
 
 ### Directory and metadata operations
 
@@ -99,7 +99,7 @@ The provider does **not** need to implement `copyFile`, `exists`, `isFile`, `isD
 - `delete(path, { recursive? }?)` — deletes a file or directory; recursive defaults to false
 - `rename(from, to)` — moves or renames a file or directory; renaming an existing path to itself is a no-op
 
-Paths are normalized to absolute virtual paths. Both slash styles are accepted as separators. Attempts to traverse above the virtual root remain at the root.
+Paths are normalized to absolute virtual paths. Both slash styles are accepted as separators. Attempts to traverse above the virtual root remain at the root. The exported `normalizePath`, `dirname`, `basename`, and `joinPath` helpers accept string paths; `joinPath` rejects non-string segments with `EINVAL`.
 
 ### Events
 
