@@ -64,7 +64,8 @@ export class MemoryProvider {
     path = normalizePath(path);
     if (path === "/") throw error("EISDIR", path);
     const parent = dirname(path);
-    getNode(this.nodes, parent);
+    const parentNode = getNode(this.nodes, parent);
+    if (parentNode.type !== "directory") throw error("ENOTDIR", parent);
 
     const existing = this.nodes.get(path);
     if (existing?.type === "directory") throw error("EISDIR", path);
