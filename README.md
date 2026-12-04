@@ -140,7 +140,7 @@ Pushes to `dev` bundle `codes/index.js` into `codes/vfs.min.js`, then publish th
 
 ## Status
 
-The core API and in-memory provider are implemented. The browser test page currently contains 38 tests covering MemoryProvider operations, metadata, append and truncate operations, change-event consistency, and the absence of change events after failed mutations. Run the browser tests to verify the latest changes.
+The core API and in-memory provider are implemented. The browser test page contains 38 tests covering MemoryProvider operations, metadata, append and truncate operations, change-event consistency, and the absence of change events after failed mutations. All 38 tests have been confirmed passing in a real browser.
 
 ## License
 
