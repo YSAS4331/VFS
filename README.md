@@ -7,7 +7,6 @@ A lightweight, provider-based Virtual File System library for JavaScript.
 - Promise-based file and directory APIs
 - Provider-based storage architecture
 - In-memory storage with `MemoryProvider`
-- Persistent browser storage with `IndexedDBProvider`
 - Path normalization
 - File and directory metadata
 - Change events
@@ -19,7 +18,7 @@ A lightweight, provider-based Virtual File System library for JavaScript.
 Load the ESM bundle from jsDelivr:
 
 ```js
-import { VFS, MemoryProvider, IndexedDBProvider } from "https://cdn.jsdelivr.net/gh/YSAS4331/VFS@main/vfs.min.js";
+import { VFS, MemoryProvider } from "https://cdn.jsdelivr.net/gh/YSAS4331/VFS@main/vfs.min.js";
 ```
 
 ## Quick start
@@ -52,26 +51,6 @@ const fs = new VFS({
   provider: new MemoryProvider()
 });
 ```
-
-### IndexedDBProvider
-
-IndexedDB storage persists across page reloads and browser sessions, subject to the browser's storage policies.
-
-```js
-import { VFS, IndexedDBProvider } from "https://cdn.jsdelivr.net/gh/YSAS4331/VFS@main/vfs.min.js";
-
-const fs = new VFS({
-  provider: new IndexedDBProvider({
-    name: "my-app-files"
-  })
-});
-
-await fs.ready;
-await fs.mkdir("/project");
-await fs.writeTextFile("/project/main.js", 'console.log("Persistent");');
-```
-
-The database contains an `entries` object store keyed by virtual path. Files are stored as binary data; directories are explicit entries. The default database name is `VFS`. Use a different name when an application needs an independent filesystem. IndexedDB must be available in the current browser context.
 
 ### Custom providers
 
@@ -148,7 +127,7 @@ Pushes to `dev` bundle `codes/index.js` into `codes/vfs.min.js`, then publish th
 
 ## Status
 
-The core API, in-memory provider, and IndexedDB provider are implemented. Provider behavior still needs broader browser-based runtime testing.
+The core API and in-memory provider are implemented. Runtime behavior still needs broader browser-based testing.
 
 ## License
 
