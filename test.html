@@ -265,6 +265,23 @@ async function run() {
     assert(names.includes("note.txt") && names.includes("nested"), "missing direct child");
     assert(!names.includes("deep"), "returned a non-direct descendant");
   });
+
+  await test("readdir sorts results from custom providers", async () => {
+    class UnsortedProvider extends MemoryProvider {
+      async readdir(path) {
+        return (await super.readdir(path)).reverse();
+      }
+    }
+    const customFs = new VFS({ provider: new UnsortedProvider() });
+    await customFs.mkdir("/sort-test");
+    await customFs.writeTextFile("/sort-test/z.txt", "z");
+    await customFs.writeTextFile("/sort-test/a.txt", "a");
+    const names = await customFs.readdir("/sort-test");
+    assert(names.join(",") === "a.txt,z.txt", "custom provider order leaked through");
+    const entries = await customFs.readdir("/sort-test", { withFileTypes: true });
+    assert(entries.map(entry => entry.name).join(",") === "a.txt,z.txt", "typed entries are not sorted");
+    await customFs.close();
+  });
   await test("readdir withFileTypes returns entry metadata", async () => {
     const entries = await fs.readdir(root, { withFileTypes: true });
     const fileEntry = entries.find((entry) => entry.name === "note.txt");
