@@ -1,0 +1,126 @@
+import { error } from "../errors.js";
+import { basename, dirname, normalizePath } from "../path.js";
+
+const cloneBytes = (value) => new Uint8Array(value);
+
+export class MemoryProvider {
+  constructor() {
+    const now = Date.now();
+    this.nodes = new Map([
+      ["/", { type: "directory", createdAt: now, modifiedAt: now }]
+    ]);
+  }
+
+  async stat(path) {
+    path = normalizePath(path);
+    const node = this.nodes.get(path);
+    if (!node) throw error("ENOENT", path);
+    return {
+      type: node.type,
+      size: node.type === "file" ? node.data.byteLength : 0,
+      createdAt: node.createdAt,
+      modifiedAt: node.modifiedAt
+    };
+  }
+
+  async readFile(path) {
+    path = normalizePath(path);
+    const node = this.nodes.get(path);
+    if (!node) throw error("ENOENT", path);
+    if (node.type === "directory") throw error("EISDIR", path);
+    return cloneBytes(node.data);
+  }
+
+  async writeFile(path, data, options = {}) {
+    path = normalizePath(path);
+    if (path === "/") throw error("EISDIR", path);
+    const parent = dirname(path);
+    const parentNode = this.nodes.get(parent);
+    if (!parentNode) throw error("ENOENT", parent);
+    if (parentNode.type !== "directory") throw error("ENOTDIR", parent);
+
+    const existing = this.nodes.get(path);
+    if (existing?.type === "directory") throw error("EISDIR", path);
+    if (existing && options.flag === "wx") throw error("EEXIST", path);
+
+    const now = Date.now();
+    this.nodes.set(path, {
+      type: "file",
+      data: cloneBytes(data),
+      createdAt: existing?.createdAt ?? now,
+      modifiedAt: now
+    });
+  }
+
+  async mkdir(path, options = {}) {
+    path = normalizePath(path);
+    if (path === "/") return;
+    const parts = path.slice(1).split("/");
+    let current = "";
+    for (let i = 0; i < parts.length; i++) {
+      current += "/" + parts[i];
+      const existing = this.nodes.get(current);
+      if (existing) {
+        if (existing.type !== "directory") throw error("ENOTDIR", current);
+        if (!options.recursive && i === parts.length - 1) throw error("EEXIST", current);
+        continue;
+      }
+      if (!options.recursive && i !== parts.length - 1) throw error("ENOENT", dirname(current));
+      const parent = this.nodes.get(dirname(current));
+      if (!parent) throw error("ENOENT", dirname(current));
+      if (parent.type !== "directory") throw error("ENOTDIR", dirname(current));
+      const now = Date.now();
+      this.nodes.set(current, { type: "directory", createdAt: now, modifiedAt: now });
+    }
+  }
+
+  async readdir(path) {
+    path = normalizePath(path);
+    const node = this.nodes.get(path);
+    if (!node) throw error("ENOENT", path);
+    if (node.type !== "directory") throw error("ENOTDIR", path);
+    const prefix = path === "/" ? "/" : path + "/";
+    const entries = [];
+    for (const candidate of this.nodes.keys()) {
+      if (!candidate.startsWith(prefix) || candidate === path) continue;
+      const rest = candidate.slice(prefix.length);
+      if (!rest || rest.includes("/")) continue;
+      entries.push(rest);
+    }
+    return entries.sort((a, b) => a.localeCompare(b));
+  }
+
+  async delete(path, options = {}) {
+    path = normalizePath(path);
+    if (path === "/") throw error("EINVAL", path);
+    const node = this.nodes.get(path);
+    if (!node) throw error("ENOENT", path);
+    if (node.type === "directory") {
+      const prefix = path + "/";
+      const descendants = [...this.nodes.keys()].filter((key) => key.startsWith(prefix));
+      if (descendants.length && !options.recursive) throw error("ENOTEMPTY", path);
+      for (const key of descendants) this.nodes.delete(key);
+    }
+    this.nodes.delete(path);
+  }
+
+  async rename(from, to) {
+    from = normalizePath(from);
+    to = normalizePath(to);
+    if (from === "/" || to === "/") throw error("EINVAL", from, to);
+    const source = this.nodes.get(from);
+    if (!source) throw error("ENOENT", from);
+    if (this.nodes.has(to)) throw error("EEXIST", to);
+    const parent = this.nodes.get(dirname(to));
+    if (!parent) throw error("ENOENT", dirname(to));
+    if (parent.type !== "directory") throw error("ENOTDIR", dirname(to));
+    if (source.type === "directory" && to.startsWith(from + "/")) throw error("EINVAL", from, to);
+
+    const moved = [...this.nodes.entries()].filter(([path]) => path === from || path.startsWith(from + "/"));
+    for (const [path] of moved) this.nodes.delete(path);
+    for (const [path, node] of moved) {
+      const nextPath = to + path.slice(from.length);
+      this.nodes.set(nextPath, { ...node, data: node.data ? cloneBytes(node.data) : undefined, modifiedAt: Date.now() });
+    }
+  }
+}
