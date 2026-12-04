@@ -189,8 +189,7 @@ export class IndexedDBProvider {
           .map((entry) => entry.path)
           .filter((candidate) => candidate.startsWith(prefix) && candidate !== path)
           .map((candidate) => candidate.slice(prefix.length))
-          .filter((rest) => rest && !rest.includes("/"))
-          .map((rest) => basename(rest));
+          .filter((rest) => rest && !rest.includes("/"));
         done([...new Set(names)].sort((a, b) => a.localeCompare(b)));
       }, fail);
     });
