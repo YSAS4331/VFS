@@ -1,6 +1,6 @@
 import { VFSError } from "./errors.js";
 import { MemoryProvider } from "./providers/memory.js";
-import { normalizePath } from "./path.js";
+import { normalizePath, joinPath } from "./path.js";
 
 const encoder = new TextEncoder();
 
@@ -84,9 +84,16 @@ export class VFS {
     this.emit("change", { operation: "mkdir", path });
   }
 
-  async readdir(path = "/") {
+  async readdir(path = "/", options = {}) {
     await this.ready;
-    return this.provider.readdir(normalizePath(path));
+    path = normalizePath(path);
+    const names = await this.provider.readdir(path);
+    if (!options.withFileTypes) return names;
+
+    return Promise.all(names.map(async (name) => ({
+      name,
+      ...await this.provider.stat(joinPath(path, name))
+    })));
   }
 
   async delete(path, options = {}) {

@@ -79,7 +79,7 @@ All paths passed to providers are normalized absolute virtual paths. Providers m
 ### Directory and metadata operations
 
 - `mkdir(path, { recursive? }?)` — creates a directory; recursive defaults to true
-- `readdir(path?)` — returns sorted child names; path defaults to `/`
+- `readdir(path?, { withFileTypes? }?)` — returns sorted child names; with `withFileTypes: true`, returns entry objects containing `name`, `type`, `size`, `createdAt`, and `modifiedAt`; path defaults to `/`
 - `stat(path)` — returns `type`, `size`, `createdAt`, and `modifiedAt`
 - `exists(path)` — checks whether a path exists
 - `isFile(path)` / `isDirectory(path)` — checks the entry type
