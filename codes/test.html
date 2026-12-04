@@ -122,6 +122,21 @@ async function run() {
     assert(names.includes("note.txt") && names.includes("nested"), "missing direct child");
     assert(!names.includes("deep"), "returned a non-direct descendant");
   });
+  await test("readdir withFileTypes returns entry metadata", async () => {
+    const entries = await fs.readdir(root, { withFileTypes: true });
+    const fileEntry = entries.find((entry) => entry.name === "note.txt");
+    const directoryEntry = entries.find((entry) => entry.name === "nested");
+    assert(fileEntry?.type === "file", "file type missing");
+    assert(fileEntry.size > 0, "file size missing");
+    assert(typeof fileEntry.createdAt === "number" && typeof fileEntry.modifiedAt === "number", "file timestamps missing");
+    assert(directoryEntry?.type === "directory", "directory type missing");
+    assert(directoryEntry.size === 0, "directory size should be zero");
+  });
+  await test("readdir withFileTypes preserves sorted order", async () => {
+    const entries = await fs.readdir(root, { withFileTypes: true });
+    const names = entries.map((entry) => entry.name);
+    assert(names.join(",") === [...names].sort((a, b) => a.localeCompare(b)).join(","), "entries are not sorted");
+  });
   await test("rename moves a file", async () => {
     await fs.rename(file, renamed);
     assert(!(await fs.exists(file)) && await fs.readTextFile(renamed) === "VFS test ✓", "rename mismatch");
