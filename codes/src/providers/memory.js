@@ -64,9 +64,7 @@ export class MemoryProvider {
     path = normalizePath(path);
     if (path === "/") throw error("EISDIR", path);
     const parent = dirname(path);
-    const parentNode = this.nodes.get(parent);
-    if (!parentNode) throw error("ENOENT", parent);
-    if (parentNode.type !== "directory") throw error("ENOTDIR", parent);
+    getNode(this.nodes, parent);
 
     const existing = this.nodes.get(path);
     if (existing?.type === "directory") throw error("EISDIR", path);
@@ -170,7 +168,7 @@ export class MemoryProvider {
     for (const [path] of moved) this.nodes.delete(path);
     for (const [path, node] of moved) {
       const nextPath = to + path.slice(from.length);
-      this.nodes.set(nextPath, { ...node, data: node.data ? cloneBytes(node.data) : undefined, modifiedAt: Date.now() });
+      this.nodes.set(nextPath, { ...node, data: node.data ? cloneBytes(node.data) : undefined });
     }
   }
 }

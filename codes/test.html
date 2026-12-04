@@ -636,6 +636,81 @@ async function run() {
     assert(count === 0, "failed operation emitted a change event");
   });
 
+
+  await test("joinPath rejects non-string path segments", async () => {
+    let rejected = false;
+    try { joinPath("/a", 2, "b"); } catch (cause) { rejected = cause?.code === "EINVAL"; }
+    assert(rejected, "expected EINVAL");
+  });
+  await test("appendFile rejects a file used as an ancestor with ENOTDIR", async () => {
+    await fs.writeTextFile("/append-ancestor-file", "x");
+    let rejected = false;
+    try { await fs.appendFile("/append-ancestor-file/child.txt", "y"); }
+    catch (cause) { rejected = cause?.code === "ENOTDIR"; }
+    assert(rejected, "expected ENOTDIR");
+    assert(await fs.readTextFile("/append-ancestor-file") === "x", "ancestor file changed");
+    await fs.delete("/append-ancestor-file");
+  });
+  await test("readdir rejects duplicate provider entries", async () => {
+    class DuplicateDirectoryProvider extends MemoryProvider {
+      async readdir() { return ["same.txt", "same.txt"]; }
+    }
+    const customFs = new VFS({ provider: new DuplicateDirectoryProvider() });
+    let rejected = false;
+    try { await customFs.readdir("/"); }
+    catch (cause) { rejected = cause instanceof TypeError && cause.message.includes("duplicate"); }
+    assert(rejected, "duplicate entries were accepted");
+    await customFs.close();
+  });
+  await test("readdir withFileTypes validates provider metadata", async () => {
+    class InvalidEntryStatProvider extends MemoryProvider {
+      async stat(path) {
+        if (path === "/entry.txt") return { type: "file", size: -1, createdAt: 0, modifiedAt: 0 };
+        return super.stat(path);
+      }
+      async readdir() { return ["entry.txt"]; }
+    }
+    const customFs = new VFS({ provider: new InvalidEntryStatProvider() });
+    let rejected = false;
+    try { await customFs.readdir("/", { withFileTypes: true }); }
+    catch (cause) { rejected = cause instanceof TypeError && cause.message.includes("stat()"); }
+    assert(rejected, "invalid entry metadata was accepted");
+    await customFs.close();
+  });
+  await test("truncate validates sizes before calling custom providers", async () => {
+    let called = false;
+    class PermissiveTruncateProvider extends MemoryProvider {
+      async truncate() { called = true; }
+    }
+    const customFs = new VFS({ provider: new PermissiveTruncateProvider() });
+    let rejected = false;
+    try { await customFs.truncate("/anything", 1.5); }
+    catch (cause) { rejected = cause instanceof TypeError; }
+    assert(rejected, "invalid size was accepted");
+    assert(!called, "provider was called with an invalid size");
+    await customFs.close();
+  });
+  await test("copyFile rejects copying a file onto itself", async () => {
+    const target = "/copy-self.txt";
+    await fs.writeTextFile(target, "keep");
+    let rejected = false;
+    try { await fs.copyFile(target, target); }
+    catch (cause) { rejected = cause?.code === "EINVAL"; }
+    assert(rejected, "expected EINVAL");
+    assert(await fs.readTextFile(target) === "keep", "source file changed");
+    await fs.delete(target);
+  });
+  await test("rename preserves file modification timestamps", async () => {
+    const source = "/timestamp-source.txt";
+    const target = "/timestamp-target.txt";
+    await fs.writeTextFile(source, "data");
+    const before = await fs.stat(source);
+    await fs.rename(source, target);
+    const after = await fs.stat(target);
+    assert(after.modifiedAt === before.modifiedAt, "rename unexpectedly changed modifiedAt");
+    await fs.delete(target);
+  });
+
   await fs.close();
   summary.textContent = passed + " / " + total + " tests passed";
   runButton.disabled = false;
