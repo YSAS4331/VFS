@@ -127,7 +127,7 @@ Pushes to `dev` bundle `codes/index.js` into `codes/vfs.min.js`, then publish th
 
 ## Status
 
-The core API and in-memory provider are implemented. Runtime behavior still needs broader browser-based testing.
+The core API and in-memory provider are implemented. The browser test page currently contains 26 tests covering MemoryProvider operations, metadata, change-event consistency, and the absence of change events after failed mutations. All 26 tests have been confirmed passing.
 
 ## License
 
