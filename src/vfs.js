@@ -57,7 +57,20 @@ export class VFS {
 
   async stat(path) {
     await this.ready;
-    return this.provider.stat(normalizePath(path));
+    const result = await this.provider.stat(normalizePath(path));
+    if (!result || typeof result !== "object" ||
+      !["file", "directory"].includes(result.type) ||
+      !Number.isSafeInteger(result.size) || result.size < 0 ||
+      !Number.isFinite(result.createdAt) ||
+      !Number.isFinite(result.modifiedAt)) {
+      throw new TypeError("Provider stat() must return { type, size, createdAt, modifiedAt } with valid values");
+    }
+    return {
+      type: result.type,
+      size: result.size,
+      createdAt: result.createdAt,
+      modifiedAt: result.modifiedAt
+    };
   }
 
   async exists(path) {
@@ -72,7 +85,11 @@ export class VFS {
 
   async readFile(path) {
     await this.ready;
-    return this.provider.readFile(normalizePath(path));
+    const result = await this.provider.readFile(normalizePath(path));
+    if (!(result instanceof Uint8Array)) {
+      throw new TypeError("Provider readFile() must return a Uint8Array");
+    }
+    return new Uint8Array(result);
   }
 
   async readTextFile(path, options = {}) {
@@ -117,7 +134,13 @@ export class VFS {
   async readdir(path = "/", options = {}) {
     await this.ready;
     path = normalizePath(path);
-    const names = [...await this.provider.readdir(path)].sort((a, b) => a.localeCompare(b));
+    const result = await this.provider.readdir(path);
+    if (!Array.isArray(result) || result.some((name) =>
+      typeof name !== "string" || !name || name === "." || name === ".." || name.includes("/") || name.includes("\\")
+    )) {
+      throw new TypeError("Provider readdir() must return an array of direct child names");
+    }
+    const names = [...result].sort((a, b) => a.localeCompare(b));
     if (!options.withFileTypes) return names;
 
     return Promise.all(names.map(async (name) => ({

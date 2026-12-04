@@ -271,9 +271,51 @@ async function run() {
     assert(bytes instanceof Uint8Array, "not a Uint8Array");
     assert(new TextDecoder().decode(bytes) === "VFS test ✓", "bytes mismatch");
   });
+  await test("stat rejects invalid provider metadata", async () => {
+    class InvalidStatProvider extends MemoryProvider {
+      async stat(path) { return { type: "unknown", size: -1, createdAt: NaN, modifiedAt: 0 }; }
+    }
+    const customFs = new VFS({ provider: new InvalidStatProvider() });
+    let rejected = false;
+    try { await customFs.stat("/"); } catch (cause) { rejected = cause instanceof TypeError && cause.message.includes("stat()"); }
+    assert(rejected, "invalid metadata was accepted");
+    await customFs.close();
+  });
+  await test("readFile rejects non-Uint8Array provider results", async () => {
+    class InvalidReadProvider extends MemoryProvider {
+      async readFile() { return "not bytes"; }
+    }
+    const customFs = new VFS({ provider: new InvalidReadProvider() });
+    let rejected = false;
+    try { await customFs.readFile("/file.txt"); } catch (cause) { rejected = cause instanceof TypeError && cause.message.includes("Uint8Array"); }
+    assert(rejected, "invalid file data was accepted");
+    await customFs.close();
+  });
+  await test("readFile isolates data returned by custom providers", async () => {
+    class SharedReadProvider extends MemoryProvider {
+      constructor() { super(); this.shared = new Uint8Array([1, 2, 3]); }
+      async readFile() { return this.shared; }
+    }
+    const provider = new SharedReadProvider();
+    const customFs = new VFS({ provider });
+    const bytes = await customFs.readFile("/file.txt");
+    bytes[0] = 99;
+    assert(provider.shared[0] === 1, "caller mutation reached provider-owned bytes");
+    await customFs.close();
+  });
   await test("stat reports file metadata", async () => {
     const stat = await fs.stat(file);
     assert(stat.type === "file" && stat.size > 0, "unexpected stat result");
+  });
+  await test("readdir rejects invalid custom provider entries", async () => {
+    class InvalidDirectoryProvider extends MemoryProvider {
+      async readdir() { return ["valid.txt", "../escape"]; }
+    }
+    const customFs = new VFS({ provider: new InvalidDirectoryProvider() });
+    let rejected = false;
+    try { await customFs.readdir("/"); } catch (cause) { rejected = cause instanceof TypeError && cause.message.includes("direct child"); }
+    assert(rejected, "invalid directory entry was accepted");
+    await customFs.close();
   });
   await test("readdir returns direct children", async () => {
     const names = await fs.readdir(root);
