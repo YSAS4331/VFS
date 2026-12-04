@@ -131,6 +131,62 @@ async function run() {
     assert(count === 0, "failed append emitted a change event");
   });
 
+  await test("truncate shrinks a file", async () => {
+    const target = root + "/truncate-shrink.txt";
+    await fs.writeTextFile(target, "abcdef");
+    await fs.truncate(target, 3);
+    assert(await fs.readTextFile(target) === "abc", "file was not truncated");
+    assert((await fs.stat(target)).size === 3, "file size mismatch");
+  });
+  await test("truncate expands a file with zero bytes", async () => {
+    const target = root + "/truncate-expand.bin";
+    await fs.writeFile(target, new Uint8Array([1, 2]));
+    await fs.truncate(target, 5);
+    const bytes = await fs.readFile(target);
+    assert(bytes.join(",") === "1,2,0,0,0", "expanded bytes were not zero-filled");
+  });
+  await test("truncate defaults to an empty file", async () => {
+    const target = root + "/truncate-empty.txt";
+    await fs.writeTextFile(target, "content");
+    await fs.truncate(target);
+    assert((await fs.stat(target)).size === 0, "file was not emptied");
+  });
+  await test("truncate rejects a missing file", async () => {
+    let rejected = false;
+    try { await fs.truncate(root + "/missing-truncate.txt", 0); }
+    catch (cause) { rejected = cause?.code === "ENOENT"; }
+    assert(rejected, "expected ENOENT");
+  });
+  await test("truncate rejects a directory", async () => {
+    let rejected = false;
+    try { await fs.truncate(root, 0); }
+    catch (cause) { rejected = cause?.code === "EISDIR"; }
+    assert(rejected, "expected EISDIR");
+  });
+  await test("truncate rejects invalid sizes without emitting an event", async () => {
+    const target = root + "/truncate-invalid.txt";
+    await fs.writeTextFile(target, "keep");
+    let count = 0;
+    const off = fs.on("change", () => count++);
+    let rejected = false;
+    try { await fs.truncate(target, -1); }
+    catch (cause) { rejected = cause instanceof TypeError; }
+    off();
+    assert(rejected, "expected TypeError");
+    assert(count === 0, "invalid truncate emitted a change event");
+    assert(await fs.readTextFile(target) === "keep", "file contents changed");
+  });
+  await test("truncate emits a truncate change event", async () => {
+    const target = root + "/truncate-event.txt";
+    await fs.writeTextFile(target, "x");
+    const events = [];
+    const off = fs.on("change", (event) => events.push(event));
+    await fs.truncate(target, 0);
+    off();
+    assert(events.length === 1, "expected exactly one change event");
+    assert(events[0].operation === "truncate" && events[0].path === target, "unexpected event payload");
+  });
+
   await test("writeFile rejects a missing parent directory", async () => {
     let rejected = false;
     try { await fs.writeTextFile(root + "/missing/file.txt", "x"); }

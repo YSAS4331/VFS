@@ -78,6 +78,22 @@ export class MemoryProvider {
     });
   }
 
+  async truncate(path, size = 0) {
+    path = normalizePath(path);
+    if (!Number.isSafeInteger(size) || size < 0) {
+      throw new TypeError("size must be a non-negative safe integer");
+    }
+
+    const node = this.nodes.get(path);
+    if (!node) throw error("ENOENT", path);
+    if (node.type === "directory") throw error("EISDIR", path);
+
+    const data = new Uint8Array(size);
+    data.set(node.data.subarray(0, size));
+    node.data = data;
+    node.modifiedAt = Date.now();
+  }
+
   async mkdir(path, options = {}) {
     path = normalizePath(path);
     if (path === "/") return;
