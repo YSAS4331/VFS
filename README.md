@@ -7,6 +7,7 @@ A lightweight, provider-based Virtual File System library for JavaScript.
 - Promise-based file and directory APIs
 - Provider-based storage architecture
 - In-memory storage with `MemoryProvider`
+- Persistent browser storage with `IndexedDBProvider`
 - Path normalization
 - File and directory metadata
 - Change events
@@ -18,7 +19,7 @@ A lightweight, provider-based Virtual File System library for JavaScript.
 Load the ESM bundle from jsDelivr:
 
 ```js
-import { VFS, MemoryProvider } from "https://cdn.jsdelivr.net/gh/YSAS4331/VFS@main/vfs.min.js";
+import { VFS, MemoryProvider, IndexedDBProvider } from "https://cdn.jsdelivr.net/gh/YSAS4331/VFS@main/vfs.min.js";
 ```
 
 ## Quick start
@@ -42,6 +43,8 @@ console.log(await fs.stat("/src/main.js"));
 
 The VFS core delegates storage operations to a provider. If no provider is supplied, an in-memory provider is used.
 
+### MemoryProvider
+
 ```js
 import { VFS, MemoryProvider } from "https://cdn.jsdelivr.net/gh/YSAS4331/VFS@main/vfs.min.js";
 
@@ -50,7 +53,39 @@ const fs = new VFS({
 });
 ```
 
-Custom providers can be supplied through the `provider` option. The current provider contract consists of asynchronous `stat`, `readFile`, `writeFile`, `mkdir`, `readdir`, `delete`, and `rename` methods. Provider implementations are responsible for storage; VFS handles normalized paths and public events.
+### IndexedDBProvider
+
+IndexedDB storage persists across page reloads and browser sessions, subject to the browser's storage policies.
+
+```js
+import { VFS, IndexedDBProvider } from "https://cdn.jsdelivr.net/gh/YSAS4331/VFS@main/vfs.min.js";
+
+const fs = new VFS({
+  provider: new IndexedDBProvider({
+    name: "my-app-files"
+  })
+});
+
+await fs.ready;
+await fs.mkdir("/project");
+await fs.writeTextFile("/project/main.js", 'console.log("Persistent");');
+```
+
+The database contains an `entries` object store keyed by virtual path. Files are stored as binary data; directories are explicit entries. The default database name is `VFS`. Use a different name when an application needs an independent filesystem. IndexedDB must be available in the current browser context.
+
+### Custom providers
+
+Custom providers can be supplied through the `provider` option. The provider contract consists of asynchronous methods:
+
+- `stat(path)` — returns `type`, `size`, `createdAt`, and `modifiedAt`
+- `readFile(path)` — returns a `Uint8Array`
+- `writeFile(path, data, options)`
+- `mkdir(path, options)`
+- `readdir(path)` — returns direct child names
+- `delete(path, options)`
+- `rename(from, to)`
+
+All paths passed to providers are normalized absolute virtual paths. Providers may expose a `ready` promise for initialization and a `close()` method for cleanup. VFS awaits `ready` before filesystem operations and calls `close()` when the VFS instance is closed.
 
 ## API
 
@@ -89,7 +124,7 @@ await fs.writeTextFile("/note.txt", "Hello");
 unsubscribe();
 ```
 
-Events include `type`, `operation`, `path`, and a Unix-millisecond `timestamp`. Rename events also include `dest`. A wildcard subscription (`fs.on("*", callback)`) receives all emitted events.
+Events include `type`, `operation`, `path`, and a Unix-millisecond `timestamp`. Rename events also include `dest`. A wildcard subscription (`fs.on("*", callback)`) receives all emitted events. `copyFile()` also emits a `copy` event after the destination write succeeds.
 
 ### Lifecycle
 
@@ -106,7 +141,7 @@ Development source lives in `codes/` on the `dev` branch. Pushes to `dev` bundle
 
 ## Status
 
-The core API and in-memory provider are implemented. Persistent browser providers and additional features are planned.
+The core API, in-memory provider, and IndexedDB provider are implemented. Provider behavior still needs broader browser-based runtime testing.
 
 ## License
 
