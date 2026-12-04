@@ -3,6 +3,17 @@ import { dirname, normalizePath } from "../path.js";
 
 const cloneBytes = (value) => new Uint8Array(value);
 
+function getNode(nodes, path) {
+  const parent = dirname(path);
+  const parentNode = nodes.get(parent);
+  if (!parentNode) throw error("ENOENT", parent);
+  if (parentNode.type !== "directory") throw error("ENOTDIR", parent);
+
+  const node = nodes.get(path);
+  if (!node) throw error("ENOENT", path);
+  return node;
+}
+
 export class MemoryProvider {
   constructor() {
     const now = Date.now();
@@ -13,8 +24,7 @@ export class MemoryProvider {
 
   async stat(path) {
     path = normalizePath(path);
-    const node = this.nodes.get(path);
-    if (!node) throw error("ENOENT", path);
+    const node = getNode(this.nodes, path);
     return {
       type: node.type,
       size: node.type === "file" ? node.data.byteLength : 0,
@@ -25,8 +35,7 @@ export class MemoryProvider {
 
   async readFile(path) {
     path = normalizePath(path);
-    const node = this.nodes.get(path);
-    if (!node) throw error("ENOENT", path);
+    const node = getNode(this.nodes, path);
     if (node.type === "directory") throw error("EISDIR", path);
     return cloneBytes(node.data);
   }
@@ -121,8 +130,7 @@ export class MemoryProvider {
 
   async readdir(path) {
     path = normalizePath(path);
-    const node = this.nodes.get(path);
-    if (!node) throw error("ENOENT", path);
+    const node = getNode(this.nodes, path);
     if (node.type !== "directory") throw error("ENOTDIR", path);
     const prefix = path === "/" ? "/" : path + "/";
     const entries = [];
@@ -138,8 +146,7 @@ export class MemoryProvider {
   async delete(path, options = {}) {
     path = normalizePath(path);
     if (path === "/") throw error("EINVAL", path);
-    const node = this.nodes.get(path);
-    if (!node) throw error("ENOENT", path);
+    const node = getNode(this.nodes, path);
     if (node.type === "directory") {
       const prefix = path + "/";
       const descendants = [...this.nodes.keys()].filter((key) => key.startsWith(prefix));
@@ -153,8 +160,7 @@ export class MemoryProvider {
     from = normalizePath(from);
     to = normalizePath(to);
     if (from === "/" || to === "/") throw error("EINVAL", from, to);
-    const source = this.nodes.get(from);
-    if (!source) throw error("ENOENT", from);
+    const source = getNode(this.nodes, from);
     if (from === to) return;
     if (this.nodes.has(to)) throw error("EEXIST", to);
     const parent = this.nodes.get(dirname(to));
