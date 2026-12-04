@@ -54,19 +54,28 @@ const fs = new VFS({
 
 ### Custom providers
 
-Custom providers can be supplied through the `provider` option. The provider contract consists of asynchronous methods:
+A custom provider is passed to `new VFS({ provider })`. The VFS core expects the following **required asynchronous methods**:
 
-- `stat(path)` — returns `type`, `size`, `createdAt`, and `modifiedAt`
-- `readFile(path)` — returns a `Uint8Array`
-- `writeFile(path, data, options)`
-- `appendFile(path, data, options)`
-- `truncate(path, size)`
-- `mkdir(path, options)`
-- `readdir(path)` — returns direct child names
-- `delete(path, options)`
-- `rename(from, to)`
+| Method | Contract |
+|---|---|
+| `stat(path)` | Returns an object with `type` (`"file"` or `"directory"`), `size` (bytes; directories use 0), `createdAt`, and `modifiedAt`. |
+| `readFile(path)` | Returns file contents as a `Uint8Array`. Rejects if the path is missing or is a directory. |
+| `writeFile(path, data, options)` | Writes bytes to a file. `data` is always a `Uint8Array`. Supports `{ flag: "wx" }` to reject an existing destination. |
+| `appendFile(path, data, options)` | Appends bytes, creating the file if needed. `data` is always a `Uint8Array`. Supports `{ flag: "ax" }` to reject an existing file. |
+| `truncate(path, size)` | Resizes an existing file to `size` bytes. Expanding must fill new bytes with `0x00`. |
+| `mkdir(path, options)` | Creates a directory. `options.recursive` is a boolean; VFS supplies `true` by default. |
+| `readdir(path)` | Returns an array of direct child names, not recursive paths. |
+| `delete(path, options)` | Deletes a file or directory. `options.recursive` controls deletion of non-empty directories; VFS supplies `false` by default. |
+| `rename(from, to)` | Moves a file or directory. The destination must not already exist. |
 
-All paths passed to providers are normalized absolute virtual paths. Providers may expose a `ready` promise for initialization and a `close()` method for cleanup. VFS awaits `ready` before filesystem operations and calls `close()` when the VFS instance is closed.
+All paths passed to providers are normalized absolute virtual paths. File data passed by VFS is copied into `Uint8Array` values before it reaches the provider. Filesystem failures should reject with an error whose `code` matches the documented VFS error codes (for example, `ENOENT`, `EEXIST`, `ENOTDIR`, or `EISDIR`).
+
+The provider may additionally expose:
+
+- `ready` — a promise that settles when provider initialization is complete. VFS awaits it before filesystem operations.
+- `close()` — an optional cleanup method called by `fs.close()`.
+
+The provider does **not** need to implement `copyFile`, `exists`, `isFile`, `isDirectory`, text decoding, or event dispatch. Those are handled by the VFS layer. `copyFile()` is composed from the provider's `readFile()` and `writeFile()` methods.
 
 ## API
 
