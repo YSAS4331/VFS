@@ -58,7 +58,7 @@ A custom provider is passed to `new VFS({ provider })`. The provider must be an 
 
 | Method | Contract |
 |---|---|
-| `stat(path)` | Returns an object with `type` (`"file"` or `"directory"``), non-negative safe-integer `size` (bytes; directories use 0), and finite numeric `createdAt` and `modifiedAt` timestamps. VFS validates and returns a plain metadata object. |
+| `stat(path)` | Returns an object with `type` (`"file"` or `"directory"`), non-negative safe-integer `size` (bytes; directories use 0), and finite numeric `createdAt` and `modifiedAt` timestamps. VFS validates and returns a plain metadata object. |
 | `readFile(path)` | Returns file contents as a `Uint8Array`. VFS validates the type and returns a defensive copy. Rejects if the path is missing or is a directory. |
 | `writeFile(path, data, options)` | Writes bytes to a file. `data` is always a `Uint8Array`. Supports `{ flag: "wx" }` to reject an existing destination. |
 | `appendFile(path, data, options)` | Appends bytes, creating the file if needed. `data` is always a `Uint8Array`. Supports `{ flag: "ax" }` to reject an existing file. |

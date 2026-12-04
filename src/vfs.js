@@ -61,6 +61,7 @@ export class VFS {
     if (!result || typeof result !== "object" ||
       !["file", "directory"].includes(result.type) ||
       !Number.isSafeInteger(result.size) || result.size < 0 ||
+      (result.type === "directory" && result.size !== 0) ||
       !Number.isFinite(result.createdAt) ||
       !Number.isFinite(result.modifiedAt)) {
       throw new TypeError("Provider stat() must return { type, size, createdAt, modifiedAt } with valid values");
@@ -172,7 +173,7 @@ export class VFS {
     await this.ready;
     from = normalizePath(from);
     to = normalizePath(to);
-    const data = await this.provider.readFile(from);
+    const data = await this.readFile(from);
     await this.provider.writeFile(to, data, options);
     this.emit("change", { operation: "copy", path: from, dest: to });
     this.emit("copy", { path: from, dest: to });

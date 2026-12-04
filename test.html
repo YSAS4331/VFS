@@ -425,6 +425,17 @@ async function run() {
     assert(await fs.readTextFile(renamed) === "VFS test ✓", "source file was changed");
     assert(await fs.readTextFile(root + "/occupied.txt") === "existing", "destination file was changed");
   });
+  await test("copyFile validates custom provider read results", async () => {
+    class InvalidCopyProvider extends MemoryProvider {
+      async readFile() { return "not bytes"; }
+    }
+    const customFs = new VFS({ provider: new InvalidCopyProvider() });
+    let rejected = false;
+    try { await customFs.copyFile("/source.txt", "/target.txt"); }
+    catch (cause) { rejected = cause instanceof TypeError && cause.message.includes("Uint8Array"); }
+    assert(rejected, "copyFile accepted invalid provider data");
+    await customFs.close();
+  });
   await test("copyFile emits change and copy events", async () => {
     const target = root + "/copy-events.txt";
     const changes = [];
