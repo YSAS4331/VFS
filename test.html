@@ -29,7 +29,7 @@ button:disabled { opacity: .5; cursor: wait; }
 <div id="summary">待機中</div>
 <ul id="results"></ul>
 <script type="module">
-import { VFS, MemoryProvider } from "./vfs.min.js";
+import { VFS, MemoryProvider, normalizePath, dirname, basename, joinPath } from "./vfs.min.js";
 
 const results = document.querySelector("#results");
 const summary = document.querySelector("#summary");
@@ -77,6 +77,27 @@ async function run() {
     if (await check("MemoryProvider: " + name, fn)) passed++;
   };
 
+  await test("path helpers normalize separators and dot segments", async () => {
+    assert(normalizePath("a\\b/./c/../d") === "/a/b/d", "normalizePath mismatch");
+    assert(dirname("/a/b.txt") === "/a" && basename("/a/b.txt") === "b.txt", "dirname/basename mismatch");
+    assert(joinPath("/a", "b", "../c") === "/a/c", "joinPath mismatch");
+  });
+  await test("path normalization cannot traverse above root", async () => {
+    assert(normalizePath("../../../../a") === "/a", "path escaped virtual root");
+  });
+  await test("path normalization rejects invalid input", async () => {
+    for (const value of [null, 1, "a\\0b"]) {
+      let rejected = false;
+      try { normalizePath(value); } catch (cause) { rejected = cause?.code === "EINVAL"; }
+      assert(rejected, "expected EINVAL for " + String(value));
+    }
+  });
+  await test("mkdir at root with recursive false rejects existing root", async () => {
+    let rejected = false;
+    try { await fs.mkdir("/", { recursive: false }); }
+    catch (cause) { rejected = cause?.code === "EEXIST"; }
+    assert(rejected, "expected EEXIST");
+  });
   await test("mkdir creates nested directories", async () => {
     await fs.mkdir(root + "/nested/deep");
     assert(await fs.isDirectory(root + "/nested/deep"), "directory missing");
@@ -99,6 +120,27 @@ async function run() {
     await fs.writeTextFile(root + "/append.txt", "first");
     await fs.appendFile(root + "/append.txt", " second");
     assert(await fs.readTextFile(root + "/append.txt") === "first second", "text was not appended");
+  });
+  await test("writeFile with wx rejects an existing file", async () => {
+    let rejected = false;
+    try { await fs.writeTextFile(file, "overwrite", { flag: "wx" }); }
+    catch (cause) { rejected = cause?.code === "EEXIST"; }
+    assert(rejected, "expected EEXIST");
+    assert(await fs.readTextFile(file) === "VFS test ✓", "existing contents changed");
+  });
+  await test("writeFile copies caller-provided byte arrays", async () => {
+    const target = root + "/copy-input.bin";
+    const input = new Uint8Array([7, 8, 9]);
+    await fs.writeFile(target, input);
+    input[0] = 99;
+    assert((await fs.readFile(target)).join(",") === "7,8,9", "input mutation affected stored data");
+  });
+  await test("readFile returns an independent byte array", async () => {
+    const target = root + "/copy-output.bin";
+    await fs.writeFile(target, new Uint8Array([4, 5, 6]));
+    const output = await fs.readFile(target);
+    output[0] = 99;
+    assert((await fs.readFile(target)).join(",") === "4,5,6", "output mutation affected stored data");
   });
   await test("appendFile creates a missing file", async () => {
     const target = root + "/created-by-append.txt";
@@ -131,6 +173,15 @@ async function run() {
     assert(count === 0, "failed append emitted a change event");
   });
 
+  await test("appendFile with ax rejects an existing file", async () => {
+    const target = root + "/append-exclusive.txt";
+    await fs.writeTextFile(target, "original");
+    let rejected = false;
+    try { await fs.appendFile(target, "!", { flag: "ax" }); }
+    catch (cause) { rejected = cause?.code === "EEXIST"; }
+    assert(rejected, "expected EEXIST");
+    assert(await fs.readTextFile(target) === "original", "existing contents changed");
+  });
   await test("truncate shrinks a file", async () => {
     const target = root + "/truncate-shrink.txt";
     await fs.writeTextFile(target, "abcdef");
@@ -275,6 +326,22 @@ async function run() {
     assert(rejected, "expected EINVAL");
     assert(await fs.isDirectory(root + "/moved"), "source directory was changed");
   });
+  await test("rename of an existing path to itself is a no-op", async () => {
+    const target = root + "/same-path.txt";
+    await fs.writeTextFile(target, "same");
+    let count = 0;
+    const off = fs.on("change", () => count++);
+    await fs.rename(target, target);
+    off();
+    assert(await fs.readTextFile(target) === "same", "file changed");
+    assert(count === 0, "no-op rename emitted an event");
+  });
+  await test("rename of a missing path to itself rejects", async () => {
+    let rejected = false;
+    try { await fs.rename(root + "/missing-same.txt", root + "/missing-same.txt"); }
+    catch (cause) { rejected = cause?.code === "ENOENT"; }
+    assert(rejected, "expected ENOENT");
+  });
   await test("rename rejects an existing destination", async () => {
     await fs.writeTextFile(root + "/occupied.txt", "existing");
     let rejected = false;
@@ -283,6 +350,18 @@ async function run() {
     assert(rejected, "expected EEXIST");
     assert(await fs.readTextFile(renamed) === "VFS test ✓", "source file was changed");
     assert(await fs.readTextFile(root + "/occupied.txt") === "existing", "destination file was changed");
+  });
+  await test("copyFile emits change and copy events", async () => {
+    const target = root + "/copy-events.txt";
+    const changes = [];
+    const copies = [];
+    const offChange = fs.on("change", event => changes.push(event));
+    const offCopy = fs.on("copy", event => copies.push(event));
+    await fs.copyFile(renamed, target);
+    offChange();
+    offCopy();
+    assert(changes.length === 1 && changes[0].operation === "copy", "change event mismatch");
+    assert(copies.length === 1 && copies[0].path === renamed && copies[0].dest === target, "copy event mismatch");
   });
   await test("copyFile copies contents", async () => {
     await fs.copyFile(renamed, root + "/copy.txt");
@@ -338,6 +417,46 @@ async function run() {
     assert(events[0].path === "/events" && events[1].path === "/events/a.txt", "path mismatch");
   });
 
+  await test("wildcard listeners receive change events", async () => {
+    const events = [];
+    const off = fs.on("*", event => events.push(event));
+    await fs.mkdir("/wildcard-event-test");
+    off();
+    assert(events.length === 1 && events[0].type === "change", "wildcard event mismatch");
+    await fs.delete("/wildcard-event-test");
+  });
+  await test("unsubscribe prevents later event delivery", async () => {
+    let count = 0;
+    const off = fs.on("change", () => count++);
+    off();
+    await fs.mkdir("/unsubscribe-test");
+    await fs.delete("/unsubscribe-test");
+    assert(count === 0, "listener was not removed");
+  });
+  await test("provider ready promise is awaited", async () => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const provider = new MemoryProvider();
+    provider.ready = gate;
+    const delayed = new VFS({ provider });
+    let settled = false;
+    const operation = delayed.stat("/").then(() => { settled = true; });
+    await Promise.resolve();
+    assert(!settled, "operation did not wait for provider.ready");
+    release();
+    await operation;
+    await delayed.close();
+  });
+  await test("close calls provider cleanup and clears listeners", async () => {
+    let closed = false;
+    const provider = new MemoryProvider();
+    provider.close = async () => { closed = true; };
+    const instance = new VFS({ provider });
+    instance.on("change", () => {});
+    await instance.close();
+    assert(closed, "provider close was not called");
+    assert(instance.listeners.size === 0, "listeners were not cleared");
+  });
   await test("failed mutations do not emit change events", async () => {
     let count = 0;
     const off = fs.on("change", () => count++);

@@ -122,7 +122,10 @@ export class VFS {
     await this.ready;
     from = normalizePath(from);
     to = normalizePath(to);
-    if (from === to) return;
+    if (from === to) {
+      await this.provider.stat(from);
+      return;
+    }
     await this.provider.rename(from, to);
     this.emit("change", { operation: "rename", path: from, dest: to });
   }
