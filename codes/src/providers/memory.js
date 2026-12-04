@@ -96,7 +96,10 @@ export class MemoryProvider {
 
   async mkdir(path, options = {}) {
     path = normalizePath(path);
-    if (path === "/") return;
+    if (path === "/") {
+      if (!options.recursive) throw error("EEXIST", path);
+      return;
+    }
     const parts = path.slice(1).split("/");
     let current = "";
     for (let i = 0; i < parts.length; i++) {
@@ -152,6 +155,7 @@ export class MemoryProvider {
     if (from === "/" || to === "/") throw error("EINVAL", from, to);
     const source = this.nodes.get(from);
     if (!source) throw error("ENOENT", from);
+    if (from === to) return;
     if (this.nodes.has(to)) throw error("EEXIST", to);
     const parent = this.nodes.get(dirname(to));
     if (!parent) throw error("ENOENT", dirname(to));
